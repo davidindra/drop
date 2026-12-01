@@ -194,6 +194,52 @@ public sealed class Store(Db db)
         await tx.CommitAsync();
     }
 
+    // ---- view statistics ----
+
+    public async Task CountViewAsync(string artifactId)
+    {
+        await using var c = await db.OpenAsync();
+        await c.ExecuteAsync("""
+            INSERT INTO artifact_views (artifact_id, day, views) VALUES (@artifactId, @day, 1)
+            ON CONFLICT (artifact_id, day) DO UPDATE SET views = views + 1
+            """, new { artifactId, day = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
+    }
+
+    /// <summary>The views per day of the last <paramref name="days"/> days (oldest first, with zero days) and the total.</summary>
+    public async Task<(IReadOnlyList<(string Day, long Views)> Days, long Total)> ViewsAsync(string artifactId, int days = 30)
+    {
+        await using var c = await db.OpenAsync();
+        var rows = (await c.QueryAsync<(string Day, long Views)>(
+            "SELECT day, views FROM artifact_views WHERE artifact_id = @artifactId", new { artifactId })).ToList();
+        var byDay = rows.ToDictionary(r => r.Day, r => r.Views);
+        var today = DateTime.UtcNow.Date;
+        var list = Enumerable.Range(0, days).Select(i => today.AddDays(i - days + 1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))
+            .Select(d => (d, byDay.GetValueOrDefault(d))).ToList();
+        return (list, rows.Sum(r => r.Views));
+    }
+
+    public sealed class ViewedArtifact
+    {
+        public string Slug { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string? OwnerName { get; set; }
+        public long Views { get; set; }
+    }
+
+    /// <summary>The artifacts with the most views in the last 30 days (admin overview).</summary>
+    public async Task<IReadOnlyList<ViewedArtifact>> MostViewedAsync(int limit = 10)
+    {
+        await using var c = await db.OpenAsync();
+        var since = DateTime.UtcNow.Date.AddDays(-29).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var rows = await c.QueryAsync<ViewedArtifact>("""
+            SELECT a.slug, a.title, u.name AS owner_name, SUM(v.views) AS views
+            FROM artifact_views v JOIN artifacts a ON a.id = v.artifact_id JOIN users u ON u.id = a.owner_id
+            WHERE v.day >= @since AND a.deleted_at IS NULL
+            GROUP BY a.id ORDER BY views DESC LIMIT @limit
+            """, new { since, limit });
+        return rows.AsList();
+    }
+
     // ---- admin overview ----
 
     // Classes with setters: Dapper maps the SQLite column types (Int64) to them, but not to record constructors.

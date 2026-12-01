@@ -32,6 +32,9 @@
     if (!isNaN(d)) { el.textContent = fmt.format(d); el.title = d.toLocaleString(lang); }
   }
 
+  // View statistics: the bar height comes from data-h (the CSP does not permit inline style attributes).
+  for (const bar of document.querySelectorAll(".spark-bar[data-h]")) bar.style.height = Math.max(2, Number(bar.dataset.h)) + "%";
+
   // Copy: from an input (data-copy="#id") or a text (data-copy-text).
   const copy = async (text) => {
     try { await navigator.clipboard.writeText(text); }

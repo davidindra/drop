@@ -51,6 +51,12 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
 
         A = a;
         CanManage = Me is not null && Access.CanManage(Me, a);
+
+        // Count the view, but not the views of the owner. A preload of the browser does not count.
+        if (Me?.Id != a.OwnerId && Request.Headers["Sec-Purpose"].ToString() is not ("prefetch" or "prerender"))
+        {
+            await store.CountViewAsync(a.Id);
+        }
         ShareUrl = urls.Viewer(a.Slug);
 
         // An older version: from ?version=<n>, or from a content path /__drop/v/<n>/… (a redirect of a direct navigation).

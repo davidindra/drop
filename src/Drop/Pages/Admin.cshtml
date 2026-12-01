@@ -61,6 +61,22 @@
     </table>
 </section>
 
+@if (Model.MostViewed.Count > 0)
+{
+    <section class="card">
+        <h2>@T["Most viewed (30 days)"]</h2>
+        <table class="grid">
+            <thead><tr><th>@T["Title"]</th><th>@T["Owner"]</th><th class="r">@T["Views"]</th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.MostViewed)
+            {
+                <tr><td><a href="/a/@a.Slug">@a.Title</a></td><td class="muted">@a.OwnerName</td><td class="r">@a.Views</td></tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}
+
 @if (Model.Largest.Count > 0)
 {
     <section class="card">

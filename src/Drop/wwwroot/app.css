@@ -333,3 +333,8 @@ table.grid .r { text-align: right; }
 .foot { max-width: 860px; margin: 0 auto; padding: 0 1rem 2rem; text-align: center; font-size: .75rem; color: var(--muted); }
 .foot a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); }
 .seg.tabs { margin: .2rem 0 1rem; }
+
+/* view statistics: 30 bars, the height comes from data-h (0-100) through app.js (the CSP blocks inline styles) */
+.spark { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin: .2rem 0 .6rem; }
+.spark-bar { flex: 1; min-height: 2px; background: var(--accent); opacity: .75; border-radius: 2px 2px 0 0; }
+.spark-bar:hover { opacity: 1; }

@@ -104,6 +104,7 @@
     "List your tags with their descriptions.": "Vypíše tvoje tagy s popisy.",
     "Maintenance": "Údržba",
     "Mine": "Moje",
+    "Most viewed (30 days)": "Nejzobrazovanější (30 dní)",
     "My artifacts": "Moje artefakty",
     "My tokens": "Moje tokeny",
     "name, for example alice": "jméno, např. alice",
@@ -229,6 +230,7 @@
     "The upload is larger than the server permits.": "Nahrávka je větší, než server dovoluje.",
     "The user name or the password is not correct.": "Uživatelské jméno nebo heslo není správné.",
     "The version does not exist.": "Verze neexistuje.",
+    "The viewer pages that other persons opened (not your own views). One bar is one day.": "Kolikrát jiní otevřeli prohlížeč (tvoje vlastní zobrazení se nepočítají). Jeden sloupec je jeden den.",
     "The visibility must be private, users or public.": "Viditelnost musí být private, users nebo public.",
     "There is nothing here yet. Upload the first file above.": "Zatím tu nic není. Nahraj první soubor nahoře.",
     "Tip: write good descriptions for your tags. Before an upload, the agent reads them and selects the tags that fit.": "Tip: piš k tagům dobré popisy. Agent si je před nahráním přečte a vybere tagy, které sedí.",
@@ -263,6 +265,8 @@
     "Version {0} is restored as a new version.": "Verze {0} je obnovená jako nová verze.",
     "Versions": "Verze",
     "Video": "Video",
+    "Views": "Zobrazení",
+    "Views per day in the last 30 days": "Zobrazení po dnech za posledních 30 dní",
     "What it is for, for example laptop, CI, Claude": "K čemu bude, např. notebook, CI, Claude",
     "Who can see it": "Kdo to uvidí",
     "Whose artifacts": "Čí artefakty",
@@ -276,6 +280,7 @@
     "You see version {0} from": "Zobrazuješ verzi {0} z",
     "You will not see it again.": "znovu ho už neuvidíš.",
     "your tags with their descriptions": "tvoje tagy s popisy",
+    "{0} in 7 days · {1} in 30 days · {2} in total": "{0} za 7 dní · {1} za 30 dní · {2} celkem",
     "{0} to download": "{0} ke stažení"
   },
   "plurals": {

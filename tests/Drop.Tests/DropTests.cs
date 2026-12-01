@@ -399,6 +399,32 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Viewer_counts_the_views_of_other_persons()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("index.html", "x")))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+
+        await c.GetStringAsync($"/v/{slug}");
+        await c.GetStringAsync($"/v/{slug}");
+        var prefetch = new HttpRequestMessage(HttpMethod.Get, $"/v/{slug}");
+        prefetch.Headers.Add("Sec-Purpose", "prefetch");
+        await c.SendAsync(prefetch); // a preload of the browser does not count
+
+        var detail = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}", t)), HttpStatusCode.OK);
+        var views = detail.GetProperty("views");
+        Assert.Equal(2, views.GetProperty("total").GetInt64());
+        Assert.Equal(2, views.GetProperty("last7Days").GetInt64());
+
+        var (_, bob) = await app.UserWithTokenAsync("bob");
+        var other = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}", bob)), HttpStatusCode.OK);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, other.GetProperty("views").ValueKind);
+    }
+
+    [Fact]
     public async Task Tags_are_private_to_the_owner_and_filter_the_list()
     {
         await using var app = await TestApp.StartAsync();

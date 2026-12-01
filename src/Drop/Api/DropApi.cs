@@ -54,9 +54,18 @@ public static class DropApi
 
             var files = await store.ListFilesAsync(a.CurrentVersionId!);
             var versions = await store.ListVersionsAsync(a.Id);
+            // Only a person who can manage the artifact sees the view statistics.
+            object? views = null;
+            if (Access.CanManage(u, a))
+            {
+                var (days, total) = await store.ViewsAsync(a.Id);
+                views = new { total, last7Days = days.TakeLast(7).Sum(d => d.Views), last30Days = days.Sum(d => d.Views) };
+            }
+
             return Results.Json(new
             {
                 artifact = Dto(a, urls, ctx),
+                views,
                 files = files.Select(f => new { path = f.Path, size = f.Size, contentType = f.ContentType, url = urls.File(a.Slug, f.Path) }),
                 versions = versions.Select(v => new { number = v.Number, files = v.FileCount, size = v.TotalSize, entry = v.EntryPath, createdAt = Clock.Iso(v.CreatedAt), via = v.CreatedVia }),
             });

@@ -114,6 +114,23 @@ else if (Request.Query.ContainsKey("updated"))
     </ul>
 </details>
 
+@if (Model.CanManage)
+{
+    var last7 = Model.ViewDays.TakeLast(7).Sum(d => d.Views);
+    var last30 = Model.ViewDays.Sum(d => d.Views);
+    var max = Math.Max(1, Model.ViewDays.Max(d => d.Views));
+    <details class="card">
+        <summary><h2>@T["Views"] <span class="muted small">@T.Format("{0} in 7 days · {1} in 30 days · {2} in total", last7, last30, Model.ViewTotal)</span></h2></summary>
+        <div class="spark" role="img" aria-label="@T["Views per day in the last 30 days"]">
+            @foreach (var (day, views) in Model.ViewDays)
+            {
+                <span class="spark-bar" data-h="@((int)Math.Round(views * 100.0 / max))" title="@day: @views"></span>
+            }
+        </div>
+        <p class="muted small">@T["The viewer pages that other persons opened (not your own views). One bar is one day."]</p>
+    </details>
+}
+
 @if (Model.Versions.Count > 1)
 {
     <details class="card">
