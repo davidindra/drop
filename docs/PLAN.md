@@ -227,14 +227,16 @@ po přepnutí na veřejný ano, nová verze je na stejné URL, a všechno běž�
   otevření adresy obsahu se na něj přesměruje (Fetch Metadata), `?download=1` stáhne
 - **MCP endpoint** `/mcp` (Streamable HTTP, Bearer token): `publish`, `update`, `list`,
   `get`, `set_visibility`, `delete`; registrace do Claude Code
-- ✅ příkaz `drop` (`tools/drop`) jako tenký klient nad API; zbývá rozdat do ostatních devenvů
+- ✅ příkaz `drop` (`tools/drop`) jako tenký klient nad API, rozdaný do WSL, psk a work (tokeny dodá David)
 - expirace artefaktů + úklid (prošlé artefakty, nereferencované bloby)
 - prohlížení starších verzí (`https://<slug>…/__drop/v/<n>/…` nebo vlastní host verze)
 - ✅ prohlížeč pro artefakty typu soubory: galerie obrázků s lightboxem, přehrávače videa a zvuku,
   náhled textů, PDF samostatně, stažení jednotlivě i jako zip (`/v/<id>/zip`); soubory jdou přes
   app endpoint `/v/<id>/f/<cesta>` (inline jen obrázky/video/zvuk, vždy CSP sandbox)
 - režim SPA (fallback na `index.html`)
-- Markdown vykreslený, zdrojáky se zvýrazněním; zmenšené náhledy obrázků (dnes plné rozlišení)
+- Markdown vykreslený, zdrojáky se zvýrazněním
+- zmenšené náhledy obrázků v galerii (dnes plné rozlišení)
+- přehled pro správce: uživatelé, místo na disku
 
 ### Fáze 3 — volitelně
 - sdílení konkrétním uživatelům / skupinám Authentiku
