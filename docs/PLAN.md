@@ -230,8 +230,11 @@ po přepnutí na veřejný ano, nová verze je na stejné URL, a všechno běž�
 - ✅ příkaz `drop` (`tools/drop`) jako tenký klient nad API; zbývá rozdat do ostatních devenvů
 - expirace artefaktů + úklid (prošlé artefakty, nereferencované bloby)
 - prohlížení starších verzí (`https://<slug>…/__drop/v/<n>/…` nebo vlastní host verze)
-- stažení artefaktu jako zip; režim SPA (fallback na `index.html`)
-- náhledy jednotlivých souborů v aplikaci (obrázky, PDF, Markdown, zdrojáky se zvýrazněním)
+- ✅ prohlížeč pro artefakty typu soubory: galerie obrázků s lightboxem, přehrávače videa a zvuku,
+  náhled textů, PDF samostatně, stažení jednotlivě i jako zip (`/v/<id>/zip`); soubory jdou přes
+  app endpoint `/v/<id>/f/<cesta>` (inline jen obrázky/video/zvuk, vždy CSP sandbox)
+- režim SPA (fallback na `index.html`)
+- Markdown vykreslený, zdrojáky se zvýrazněním; zmenšené náhledy obrázků (dnes plné rozlišení)
 
 ### Fáze 3 — volitelně
 - sdílení konkrétním uživatelům / skupinám Authentiku

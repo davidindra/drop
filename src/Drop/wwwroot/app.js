@@ -66,6 +66,36 @@
   for (const b of document.querySelectorAll("[data-reveal]")) b.addEventListener("click", () => reveal(b.dataset.reveal));
   for (const b of document.querySelectorAll("[data-hide]")) b.addEventListener("click", () => { document.querySelector(b.dataset.hide).hidden = true; });
 
+  // Lightbox pro obrázky v prohlížeči souborů: ←/→, Esc, swipe, stažení.
+  const lb = document.querySelector(".lightbox");
+  const lbItems = [...document.querySelectorAll("[data-lightbox]")];
+  if (lb && lbItems.length) {
+    const img = lb.querySelector("img"), name = lb.querySelector(".lb-name"), count = lb.querySelector(".lb-count"), dl = lb.querySelector(".lb-dl");
+    let i = 0;
+    const show = (n) => {
+      i = (n + lbItems.length) % lbItems.length;
+      const it = lbItems[i];
+      img.src = it.getAttribute("href"); img.alt = it.dataset.name;
+      name.textContent = it.dataset.name; count.textContent = `${i + 1} / ${lbItems.length}`; dl.href = it.dataset.download;
+      for (const d of [-1, 1]) { const pre = new Image(); pre.src = lbItems[(i + d + lbItems.length) % lbItems.length].getAttribute("href"); }
+    };
+    const open = (n) => { lb.classList.toggle("solo", lbItems.length === 1); lb.hidden = false; document.body.style.overflow = "hidden"; show(n); lb.querySelector(".lb-close").focus(); };
+    const close = () => { lb.hidden = true; document.body.style.overflow = ""; lbItems[i]?.focus(); };
+    lbItems.forEach((it, n) => it.addEventListener("click", (e) => { e.preventDefault(); open(n); }));
+    lb.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-lb]")?.dataset.lb;
+      if (act === "close") close(); else if (act === "prev") show(i - 1); else if (act === "next") show(i + 1);
+      else if (e.target === lb) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (lb.hidden) return;
+      if (e.key === "Escape") close(); else if (e.key === "ArrowLeft") show(i - 1); else if (e.key === "ArrowRight") show(i + 1);
+    });
+    let x0 = null;
+    lb.addEventListener("touchstart", (e) => (x0 = e.touches[0].clientX), { passive: true });
+    lb.addEventListener("touchend", (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1)); x0 = null; });
+  }
+
   // Přejmenování: tužka za názvem přepne nadpis na formulář.
   const renameForm = document.querySelector("[data-rename-form]");
   if (renameForm) {

@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
 </head>
-<body class="viewer">
+<body class="viewer@(Model.FilesMode ? " viewer-files" : "")">
 <header class="vbar">
     <a class="brand" href="/" title="drop"><span class="logo" aria-hidden="true"></span></a>
     <div class="vbar-title">
@@ -27,7 +27,10 @@
         {
             <a class="icon-btn" href="@Model.DownloadUrl" title="Stáhnout">@Icons.Get("download")<span class="lbl-wide">Stáhnout</span></a>
         }
-        <button type="button" class="icon-btn" data-fullscreen title="Celá obrazovka">@Icons.Get("expand")</button>
+        @if (!Model.FilesMode)
+        {
+            <button type="button" class="icon-btn" data-fullscreen title="Celá obrazovka">@Icons.Get("expand")</button>
+        }
         @if (Model.CanManage)
         {
             <partial name="_SettingsMenu" model="new SettingsMenu(a, true)" />
@@ -38,9 +41,134 @@
         }
     </div>
 </header>
-<iframe class="vframe" src="@Model.FrameUrl" title="@a.Title"
-        sandbox="@(Model.Sandbox ? FrameInfo.SandboxFlags : null)"
-        allow="fullscreen; clipboard-write"></iframe>
+@if (!Model.FilesMode)
+{
+    <iframe class="vframe" src="@Model.FrameUrl" title="@a.Title"
+            sandbox="@(Model.Sandbox ? FrameInfo.SandboxFlags : null)"
+            allow="fullscreen; clipboard-write"></iframe>
+}
+else
+{
+    var files = Model.Files;
+    var images = files.Where(f => f.Category == FileCategory.Image).ToList();
+    var videos = files.Where(f => f.Category == FileCategory.Video).ToList();
+    var audios = files.Where(f => f.Category == FileCategory.Audio).ToList();
+    var texts = files.Where(f => f.Category == FileCategory.Text).ToList();
+    var docs = files.Where(f => f.Category is FileCategory.Pdf or FileCategory.Other).ToList();
+    var single = files.Count == 1;
+    string Count(int n) => n == 1 ? "1 soubor" : n < 5 ? $"{n} soubory" : $"{n} souborů";
+    <main class="vfiles@(single ? " single" : "")">
+        @if (!single)
+        {
+            <div class="vfiles-head">
+                <span class="muted">@Count(files.Count) · @Format.Size(Model.TotalSize)</span>
+                <a class="button" href="@Model.ZipUrl">@Icons.Get("download", 16) Stáhnout vše (.zip)</a>
+            </div>
+        }
+
+        @if (images.Count == 1 && single)
+        {
+            var img = images[0];
+            <figure class="vsingle-img">
+                <a href="@img.Url" data-lightbox data-name="@img.Name" data-download="@img.DownloadUrl"><img src="@img.Url" alt="@img.Name"></a>
+            </figure>
+        }
+        else if (images.Count > 0)
+        {
+            <section class="vsec">
+                @if (!single) { <h2>Obrázky <span class="muted">(@images.Count)</span></h2> }
+                <div class="gallery">
+                    @foreach (var img in images)
+                    {
+                        <a class="tile" href="@img.Url" data-lightbox data-name="@img.Name" data-download="@img.DownloadUrl" title="@img.Path">
+                            <img src="@img.Url" alt="@img.Name" loading="lazy">
+                            <span class="tile-name">@img.Name</span>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (videos.Count > 0)
+        {
+            <section class="vsec">
+                @if (!single) { <h2>Video <span class="muted">(@videos.Count)</span></h2> }
+                @foreach (var v in videos)
+                {
+                    <div class="media">
+                        <video src="@v.Url" controls preload="metadata"></video>
+                        <div class="media-meta"><span>@v.Path</span><span class="muted small">@Format.Size(v.Size)</span>
+                            <a class="icon-btn" href="@v.DownloadUrl" title="Stáhnout">@Icons.Get("download", 16)</a></div>
+                    </div>
+                }
+            </section>
+        }
+
+        @if (audios.Count > 0)
+        {
+            <section class="vsec">
+                @if (!single) { <h2>Zvuk <span class="muted">(@audios.Count)</span></h2> }
+                <ul class="vlist">
+                    @foreach (var au in audios)
+                    {
+                        <li class="audio">
+                            <span class="vlist-ic">@Icons.Get("music", 20)</span>
+                            <div class="vlist-main"><span>@au.Path</span><audio src="@au.Url" controls preload="none"></audio></div>
+                            <span class="muted small">@Format.Size(au.Size)</span>
+                            <a class="icon-btn" href="@au.DownloadUrl" title="Stáhnout">@Icons.Get("download", 16)</a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (texts.Count > 0)
+        {
+            <section class="vsec">
+                @if (!single) { <h2>Texty <span class="muted">(@texts.Count)</span></h2> }
+                @foreach (var t in texts)
+                {
+                    <details class="textfile" open="@(single || texts.Count == 1)">
+                        <summary><span>@Icons.Get("file", 16) @t.Path</span><span class="muted small">@Format.Size(t.Size)</span>
+                            <a class="icon-btn" href="@t.DownloadUrl" title="Stáhnout">@Icons.Get("download", 16)</a></summary>
+                        <pre>@t.Text</pre>
+                        @if (t.Truncated) { <p class="muted small">Zobrazen jen začátek souboru. <a href="@t.DownloadUrl">Stáhnout celý</a></p> }
+                    </details>
+                }
+            </section>
+        }
+
+        @if (docs.Count > 0)
+        {
+            <section class="vsec">
+                @if (!single) { <h2>@(images.Count + videos.Count + audios.Count + texts.Count == 0 ? "Soubory" : "Další soubory") <span class="muted">(@docs.Count)</span></h2> }
+                <ul class="vlist">
+                    @foreach (var d in docs)
+                    {
+                        <li>
+                            <span class="vlist-ic">@Icons.Get(d.Category == FileCategory.Pdf ? "pdf" : "file", 20)</span>
+                            <div class="vlist-main"><span>@d.Path</span><span class="muted small">@d.ContentType · @Format.Size(d.Size)</span></div>
+                            @if (d.Category == FileCategory.Pdf)
+                            {
+                                <a class="button" href="@d.ViewerUrl">Zobrazit</a>
+                            }
+                            <a class="button@(single ? " primary" : "")" href="@d.DownloadUrl">@Icons.Get("download", 16) Stáhnout</a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </main>
+
+    <div class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Náhled obrázku">
+        <button type="button" class="lb-btn lb-close" data-lb="close" aria-label="Zavřít">✕</button>
+        <button type="button" class="lb-btn lb-prev" data-lb="prev" aria-label="Předchozí">‹</button>
+        <img alt="">
+        <button type="button" class="lb-btn lb-next" data-lb="next" aria-label="Další">›</button>
+        <div class="lb-bar"><span class="lb-name"></span><span class="lb-count muted"></span>
+            <a class="button lb-dl" href="#">@Icons.Get("download", 16) Stáhnout</a></div>
+    </div>
+}
 <div class="toast" role="status" aria-live="polite" hidden></div>
 <script src="~/app.js" asp-append-version="true"></script>
 </body>

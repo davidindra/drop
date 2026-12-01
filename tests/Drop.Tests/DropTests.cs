@@ -136,6 +136,51 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Viewer_files_mode_gallery_text_and_safe_file_endpoint()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&title=Mix", t,
+            TestApp.Multipart(("foto1.png", "png1"), ("foto2.jpg", "jpg2"), ("poznamky.txt", "<b>ahoj</b>"), ("song.mp3", "mp3"),
+                ("zprava.pdf", "%PDF"), ("data.bin", "bin"), ("strana.html", "<script>alert(1)</script>")))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+        Assert.Equal("files", a.GetProperty("kind").GetString());
+
+        var html = await c.GetStringAsync($"/v/{slug}");
+        Assert.DoesNotContain("<iframe", html);
+        Assert.Contains("class=\"gallery\"", html);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "data-lightbox").Count);
+        Assert.Contains("&lt;b&gt;ahoj&lt;/b&gt;", html);          // text escapovaný
+        Assert.Contains("<audio", html);
+        Assert.Contains($"/v/{slug}?p=%2Fzprava.pdf", html);       // PDF → samostatně v prohlížeči
+        Assert.Contains($"/v/{slug}/zip", html);
+
+        // obrázek inline se sandboxem, HTML/bin jen jako příloha
+        var img = await c.GetAsync($"/v/{slug}/f/foto1.png");
+        Assert.Equal(HttpStatusCode.OK, img.StatusCode);
+        Assert.Null(img.Content.Headers.ContentDisposition);
+        Assert.Contains("sandbox", img.Headers.GetValues("Content-Security-Policy").Single());
+        var page = await c.GetAsync($"/v/{slug}/f/strana.html");
+        Assert.Equal("attachment", page.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Contains("sandbox", page.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("attachment", (await c.GetAsync($"/v/{slug}/f/foto1.png?download=true")).Content.Headers.ContentDisposition!.DispositionType);
+
+        // zip se všemi soubory
+        var zipRes = await c.GetAsync($"/v/{slug}/zip");
+        Assert.Equal("application/zip", zipRes.Content.Headers.ContentType!.MediaType);
+        using var zip = new ZipArchive(await zipRes.Content.ReadAsStreamAsync());
+        Assert.Equal(7, zip.Entries.Count);
+
+        // soukromý: bez přihlášení nic
+        var p = TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", t, JsonContent.Create(new { visibility = "private" }));
+        await TestApp.JsonAsync(await c.SendAsync(p), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v/{slug}/f/foto1.png")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v/{slug}/zip")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/v/{slug}/f/foto1.png", t))).StatusCode);
+    }
+
+    [Fact]
     public async Task Viewer_requires_login_for_private()
     {
         await using var app = await TestApp.StartAsync();

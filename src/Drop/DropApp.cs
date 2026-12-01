@@ -113,6 +113,7 @@ public static class DropApp
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous();
         app.MapGet("/auth/grant", GrantAsync).RequireAuthorization();
         app.MapDropApi();
+        app.MapViewerFiles();
         app.MapRazorPages();
         return app;
     }
