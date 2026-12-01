@@ -29,6 +29,7 @@ public static class DropApp
         var options = DropOptions.FromConfiguration(builder.Configuration);
         var services = builder.Services;
         services.AddSingleton(options);
+        services.AddHttpContextAccessor();
         services.AddSingleton<Db>();
         services.AddSingleton<Store>();
         services.AddSingleton<BlobStore>();

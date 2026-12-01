@@ -28,19 +28,26 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
     public string GrantRedirect(string slug, string userId, string returnPath) =>
         urls.Root(slug) + AuthPath[1..] + "?t=" + Uri.EscapeDataString(IssueGrant(slug, userId)) + "&r=" + Uri.EscapeDataString(SafeReturn(returnPath));
 
-    public string CookieName(string slug) => o.ContentMode == ContentMode.Subdomain
-        ? (o.ContentIsHttps ? "__Host-drop-v" : "drop-v")
+    /// <summary>
+    /// Prohlížeč přijme Secure cookie jen v „secure contextu“ (HTTPS nebo localhost). Rozhoduje
+    /// skutečný požadavek, ne konfigurace: jinak by cookie zahodil a vznikla by smyčka přesměrování.
+    /// </summary>
+    private static bool Secure(HttpRequest r) => r.IsHttps || DropOptions.IsLoopbackHost(r.Host.Host);
+
+    public string CookieName(HttpRequest r, string slug) => o.ContentMode == ContentMode.Subdomain
+        ? (r.IsHttps ? "__Host-drop-v" : "drop-v")
         : $"drop-v-{slug}";
 
     /// <summary>
     /// Režim Path servíruje HTML v CSP sandboxu (opaque origin), jeho podzdroje jsou pro prohlížeč
-    /// cross-site, proto cookie potřebuje SameSite=None (a tím Secure).
+    /// cross-site, proto cookie potřebuje SameSite=None (a tím Secure). Bez secure contextu zbývá
+    /// Lax: stránka se načte, podzdroje soukromého artefaktu ne.
     /// </summary>
-    private CookieOptions CookieOptions(string slug) => new()
+    private CookieOptions CookieOptions(HttpRequest r, string slug) => new()
     {
         HttpOnly = true,
-        Secure = o.ContentSecureContext,
-        SameSite = o.ContentMode == ContentMode.Path && o.ContentSecureContext ? SameSiteMode.None : SameSiteMode.Lax,
+        Secure = Secure(r),
+        SameSite = o.ContentMode == ContentMode.Path && Secure(r) ? SameSiteMode.None : SameSiteMode.Lax,
         Path = urls.RootPath(slug),
         MaxAge = CookieLifetime,
         IsEssential = true,
@@ -49,7 +56,7 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
     /// <summary>ID uživatele z cookie obsahu, pokud je platná pro tento artefakt.</summary>
     public string? ReadCookie(HttpContext ctx, string slug)
     {
-        var value = ctx.Request.Cookies[CookieName(slug)];
+        var value = ctx.Request.Cookies[CookieName(ctx.Request, slug)];
         if (string.IsNullOrEmpty(value))
         {
             return null;
@@ -86,7 +93,7 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
             return;
         }
 
-        ctx.Response.Cookies.Append(CookieName(slug), _cookie.Protect($"{slug}|{parts[1]}", CookieLifetime), CookieOptions(slug));
+        ctx.Response.Cookies.Append(CookieName(ctx.Request, slug), _cookie.Protect($"{slug}|{parts[1]}", CookieLifetime), CookieOptions(ctx.Request, slug));
         ctx.Response.Redirect(urls.Root(slug) + SafeReturn(ctx.Request.Query["r"].ToString()).TrimStart('/'));
     }
 
@@ -151,7 +158,7 @@ public sealed class ContentHandler(
                     return;
                 }
 
-                ctx.Response.Redirect($"{o.AppOrigin}/auth/grant?slug={m.Slug}&r={Uri.EscapeDataString(m.Rest + ctx.Request.QueryString)}");
+                ctx.Response.Redirect($"{urls.AppOrigin()}/auth/grant?slug={m.Slug}&r={Uri.EscapeDataString(m.Rest + ctx.Request.QueryString)}");
                 return;
             }
 

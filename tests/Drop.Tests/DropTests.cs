@@ -250,6 +250,35 @@ public sealed class DropTests
 
         // aplikace dál funguje vedle
         Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync("/")).StatusCode);
+
+        // přístup přes jiné jméno serveru: odkazy i přesměrování zůstanou na tomtéž hostu
+        var other = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"https://jiny-stroj:8443/api/v1/artifacts/{slug}", t)), HttpStatusCode.OK);
+        Assert.Equal($"https://jiny-stroj:8443/c/{slug}/", other.GetProperty("artifact").GetProperty("url").GetString());
+        Assert.Equal($"https://jiny-stroj:8443/a/{slug}", other.GetProperty("artifact").GetProperty("manageUrl").GetString());
+        var anonOther = await c.GetAsync($"https://jiny-stroj:8443/c/{slug}/");
+        Assert.StartsWith("https://jiny-stroj:8443/auth/grant?", anonOther.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task Path_mode_over_plain_http_on_other_host()
+    {
+        // APP_URL=http://localhost, uživatel ale přijde přes jméno stroje bez HTTPS
+        await using var app = await TestApp.StartAsync(subdomain: false, new() { ["DROP_APP_URL"] = "http://localhost:5000" });
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        c.BaseAddress = new Uri("http://david-homelab:32089");
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+        Assert.Equal($"http://david-homelab:32089/c/{slug}/", a.GetProperty("url").GetString());
+
+        await TestApp.LoginAsync(c, "eva");
+        var g = await c.GetAsync($"/auth/grant?slug={slug}&r=%2F");
+        Assert.StartsWith($"http://david-homelab:32089/c/{slug}/__drop/auth", g.Headers.Location!.OriginalString);
+        var consume = await c.GetAsync(g.Headers.Location);
+        var cookie = consume.Headers.GetValues("Set-Cookie").Single();
+        Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync($"/c/{slug}/")).StatusCode);
     }
 
     [Fact]
@@ -345,7 +374,7 @@ public sealed class DropTests
         }).Build();
         var o = DropOptions.FromConfiguration(cfg);
         Assert.Equal(mode, o.ContentMode.ToString());
-        Assert.Equal(expected, new Content.ContentUrls(o).Root("abc"));
+        Assert.Equal(expected, new Content.ContentUrls(o, new Microsoft.AspNetCore.Http.HttpContextAccessor()).Root("abc"));
     }
 
     [Fact]

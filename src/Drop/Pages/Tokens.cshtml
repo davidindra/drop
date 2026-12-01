@@ -1,6 +1,6 @@
 @page "/tokens"
 @model Drop.Pages.TokensModel
-@inject Drop.Config.DropOptions Options
+@inject Drop.Content.ContentUrls Urls
 @{
     ViewData["Title"] = "API tokeny";
 }
@@ -16,7 +16,7 @@
             <button type="button" data-copy="#newtoken">Kopírovat</button>
         </div>
         <p class="muted small">Použití:</p>
-        <pre>curl -T soubor.pdf -H "Authorization: Bearer @Model.NewToken" @Options.AppOrigin/api/v1/put/soubor.pdf</pre>
+        <pre>curl -T soubor.pdf -H "Authorization: Bearer @Model.NewToken" @Urls.AppOrigin()/api/v1/put/soubor.pdf</pre>
     </div>
 }
 

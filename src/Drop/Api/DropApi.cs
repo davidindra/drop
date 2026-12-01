@@ -195,7 +195,7 @@ public static class DropApi
 
     public static object Dto(ArtifactRow a, ContentUrls urls, HttpContext ctx)
     {
-        var origin = ctx.RequestServices.GetRequiredService<Config.DropOptions>().AppOrigin;
+        var origin = urls.AppOrigin();
         return new
         {
             id = a.Slug,

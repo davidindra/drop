@@ -10,7 +10,7 @@ namespace Drop.Content;
 public sealed record ContentMatch(string? Slug, string Rest, bool NeedsSlash);
 
 /// <summary>Adresy obsahu a rozpoznání, jestli požadavek míří na obsah, nebo na aplikaci.</summary>
-public sealed partial class ContentUrls(DropOptions o)
+public sealed partial class ContentUrls(DropOptions o, IHttpContextAccessor http)
 {
     private readonly string _basePath = o.ContentBaseUrl.AbsolutePath.TrimEnd('/');
     private readonly string _contentHost = o.ContentBaseUrl.Host.ToLowerInvariant();
@@ -19,10 +19,20 @@ public sealed partial class ContentUrls(DropOptions o)
 
     public bool IsPathMode => o.ContentMode == ContentMode.Path;
 
+    /// <summary>
+    /// Origin, na kterém uživatel aplikaci právě používá. Když obsah sdílí host s aplikací (režim
+    /// cest bez vlastního DROP_CONTENT_URL), bere se z požadavku, aby odkazy fungovaly přes
+    /// libovolné jméno serveru (localhost, název stroje…). Jinak z konfigurace.
+    /// </summary>
+    public string AppOrigin() => RequestOrigin() ?? o.AppOrigin;
+
+    private string? RequestOrigin() =>
+        _sharesAppHost && http.HttpContext?.Request is { Host.HasValue: true } r ? $"{r.Scheme}://{r.Host}" : null;
+
     /// <summary>Kořenová adresa artefaktu, vždy s koncovým lomítkem.</summary>
     public string Root(string slug) => o.ContentMode == ContentMode.Subdomain
         ? $"{o.ContentBaseUrl.Scheme}://{slug}.{o.ContentDomain}{Port(o.ContentBaseUrl)}/"
-        : $"{o.ContentBaseUrl.GetLeftPart(UriPartial.Authority)}{_basePath}/{slug}/";
+        : $"{RequestOrigin() ?? o.ContentBaseUrl.GetLeftPart(UriPartial.Authority)}{_basePath}/{slug}/";
 
     /// <summary>Cesta kořene artefaktu na jeho hostu (pro Path cookies).</summary>
     public string RootPath(string slug) => o.ContentMode == ContentMode.Subdomain ? "/" : $"{_basePath}/{slug}/";
