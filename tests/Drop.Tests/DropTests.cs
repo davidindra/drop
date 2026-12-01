@@ -352,21 +352,35 @@ public sealed class DropTests
     }
 
     [Fact]
-    public async Task Spa_mode_shows_the_entry_for_unknown_paths()
+    public async Task Unknown_page_paths_show_the_entry_unless_the_site_has_a_404_page()
     {
         await using var app = await TestApp.StartAsync();
         var (_, t) = await app.UserWithTokenAsync("alice");
         var c = app.Client();
-        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&routing=spa", t,
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
             TestApp.Multipart(("index.html", "app"), ("main.js", "js")))), HttpStatusCode.Created);
-        Assert.True(a.GetProperty("spa").GetBoolean());
         var url = a.GetProperty("contentUrl").GetString()!;
-        Assert.Equal("app", await (await c.GetAsync(url + "users/42/edit")).Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "missing.js")).StatusCode); // a file with an extension is not routed
 
+        HttpRequestMessage Page(string path, string dest = "document")
+        {
+            var r = new HttpRequestMessage(HttpMethod.Get, url + path);
+            r.Headers.Add("Sec-Fetch-Dest", dest);
+            return r;
+        }
+
+        var page = await c.SendAsync(Page("users/42/edit"));
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("app", await page.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Page("missing.js"))).StatusCode);          // a file with an extension
+        Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Page("api/data", "empty"))).StatusCode);  // a fetch, not a page
+
+        // a site with its own 404 page gets it
         var slug = a.GetProperty("id").GetString();
-        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", t, JsonContent.Create(new { spa = false }))), HttpStatusCode.OK);
-        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "users/42/edit")).StatusCode);
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, $"/api/v1/artifacts/{slug}", t,
+            TestApp.Multipart(("index.html", "app"), ("404.html", "not here")))), HttpStatusCode.OK);
+        var missing = await c.SendAsync(Page("users/42/edit"));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("not here", await missing.Content.ReadAsStringAsync());
     }
 
     [Fact]

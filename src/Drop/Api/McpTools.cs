@@ -57,14 +57,12 @@ public static class McpTools
         [Description("private (default), users or public.")] string? visibility = null,
         [Description("Tags from list_tags (a new name creates a tag).")] string[]? tags = null,
         [Description("The expiry, for example 7d or 24h. Default: no expiry.")] string? expires = null,
-        [Description("The entry file, if it is not index.html.")] string? entry = null,
-        [Description("True for a single-page application with client-side routing.")] bool? spa = null) => Run(async () =>
+        [Description("The entry file, if it is not index.html.")] string? entry = null) => Run(async () =>
     {
         var u = User(http);
         using var upload = await ToUploadAsync(files, blobs, options);
         var input = ArtifactService.ParseInput(title, visibility, null, entry, expires) with
         {
-            Spa = spa,
             Tags = tags is null ? null : TagNames.ParseList(string.Join(',', tags)),
         };
         return DropApi.Dto(await service.CreateAsync(u, upload, input, "mcp"), urls, http.HttpContext!);

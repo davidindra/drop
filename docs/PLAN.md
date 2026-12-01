@@ -223,7 +223,8 @@ docs/                PLAN.md, screenshots/
   then the blobs and previews that no file uses, and old temporary files.
 - ✅ Older versions: the content of version n is at `…/__drop/v/<n>/…`, the viewer shows it with
   `/v/<id>?version=<n>`, and a restore makes a new version with the same files.
-- ✅ SPA mode: an unknown path without a file extension shows the entry file (`spa=1`).
+- ✅ Client-side routing (SPA) without a setting: if a site has no `404.html`, a page request for an
+  unknown path without a file extension shows the entry file.
 - ✅ Admin overview `/admin`: users, artifacts, versions, disk usage, the largest artifacts, the
   maintenance job (last run, start now).
 

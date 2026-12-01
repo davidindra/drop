@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Antiforgery;
 
 namespace Drop.Api;
 
-public sealed record PatchArtifactRequest(string? Title, string? Visibility, string? Entry, string? Kind, string? Expires, bool? Spa = null, string[]? Tags = null);
+public sealed record PatchArtifactRequest(string? Title, string? Visibility, string? Entry, string? Kind, string? Expires, string[]? Tags = null);
 
 public sealed record TagRequest(string? Name, string? Description);
 
@@ -196,7 +196,7 @@ public static class DropApi
         }
 
         long? expiresAt = input.ExpiresIn is { } e ? Clock.Now() + (long)e.TotalMilliseconds : null;
-        await store.UpdateArtifactAsync(a.Id, input.Title, input.Visibility, expiresAt, input.NeverExpire, body.Spa);
+        await store.UpdateArtifactAsync(a.Id, input.Title, input.Visibility, expiresAt, input.NeverExpire);
         if (input.Entry is not null)
         {
             if (await store.GetFileAsync(a.CurrentVersionId!, input.Entry) is null)
@@ -286,7 +286,6 @@ public static class DropApi
             files = a.FileCount,
             size = a.TotalSize,
             entry = a.EntryPath,
-            spa = a.Spa,
             // tags are private to the owner of the artifact
             tags = CurrentUser.From(ctx.User)?.Id == a.OwnerId ? a.Tags : null,
             createdAt = Clock.Iso(a.CreatedAt),

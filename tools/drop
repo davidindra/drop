@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # drop: upload a file or a directory (HTML site, report, image, PDF…) to drop and print the link.
 #
-#   drop <file|directory> [--name "…"] [--users|--public] [--tag x]… [--expires 7d] [--entry index.html] [--spa]
+#   drop <file|directory> [--name "…"] [--users|--public] [--tag x]… [--expires 7d] [--entry index.html]
 #   drop <file|directory> --update <id>     a new version; the link stays the same
 #   drop ls [search]                         my artifacts
 #   drop info <id>                           the details (files, versions) as JSON
@@ -75,7 +75,6 @@ parse_opts() {
       --expires) add expires "$2"; shift 2 ;;
       --entry) add entry "$2"; shift 2 ;;
       --kind) add kind "$2"; shift 2 ;;
-      --spa) add spa 1; shift ;;
       --tag) add tag "$2"; shift 2 ;;
       --tags) add tags "$2"; shift 2 ;;
       --update) UPDATE="$2"; shift 2 ;;

@@ -8,7 +8,7 @@ using Drop.Storage;
 namespace Drop.Content;
 
 /// <param name="Tags">The tags of the owner to set (null = no change).</param>
-public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire, bool? Spa = null, IReadOnlyList<string>? Tags = null);
+public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire, IReadOnlyList<string>? Tags = null);
 
 /// <summary>Creates artifacts and versions. Finds the kind (site or files) and the entry file.</summary>
 public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options, Localization.Text t)
@@ -19,17 +19,11 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
     /// <summary>Read the options from the upload fields or the query (title, visibility, kind, entry, expires).</summary>
     public static ArtifactInput InputFrom(UploadSet set) => ParseInput(
         set.Field("title"), set.Field("visibility"), set.Field("kind"), set.Field("entry"), set.Field("expires") ?? set.Field("expires_in"))
-        with { Spa = ParseSpa(set.Field("spa"), set.Field("routing")), Tags = TagField(set.Field("tags"), set.Field("tag")) };
+        with { Tags = TagField(set.Field("tags"), set.Field("tag")) };
 
     /// <summary>Tags from "tags=a,b" or "tag=a" (more tag fields give "a,b"); null if no field is given.</summary>
     public static IReadOnlyList<string>? TagField(string? tags, string? tag) =>
         tags is null && tag is null ? null : TagNames.ParseList(string.Join(',', new[] { tags, tag }.Where(x => x is not null)));
-
-    /// <summary>SPA mode from <c>spa=1</c> or <c>routing=spa</c> (the artifact-server CLI used the second form).</summary>
-    public static bool? ParseSpa(string? spa, string? routing = null) =>
-        routing is not null ? routing.Equals("spa", StringComparison.OrdinalIgnoreCase)
-        : spa is null ? null
-        : UploadReader.IsTrue(spa);
 
     public static ArtifactInput ParseInput(string? title, string? visibility, string? kind, string? entry, string? expires)
     {
@@ -91,9 +85,9 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         var versionId = Ids.New();
         await using var tx = await c.BeginTransactionAsync();
         await c.ExecuteAsync("""
-            INSERT INTO artifacts (id, slug, owner_id, title, kind, kind_locked, visibility, current_version_id, created_at, updated_at, expires_at, spa)
-            VALUES (@artifactId, @slug, @owner, @title, @kind, @locked, @visibility, NULL, @now, @now, @expiresAt, @spa)
-            """, new { artifactId, slug, owner = user.Id, title, kind, locked = input.Kind is not null, visibility = input.Visibility ?? Visibility.Private, now, expiresAt, spa = input.Spa ?? false }, tx);
+            INSERT INTO artifacts (id, slug, owner_id, title, kind, kind_locked, visibility, current_version_id, created_at, updated_at, expires_at)
+            VALUES (@artifactId, @slug, @owner, @title, @kind, @locked, @visibility, NULL, @now, @now, @expiresAt)
+            """, new { artifactId, slug, owner = user.Id, title, kind, locked = input.Kind is not null, visibility = input.Visibility ?? Visibility.Private, now, expiresAt }, tx);
         await InsertVersionAsync(c, tx, artifactId, versionId, 1, entry, upload, user, via, now);
         await tx.CommitAsync();
         if (input.Tags is { Count: > 0 } tags)
@@ -121,9 +115,9 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         await InsertVersionAsync(c, tx, artifact.Id, versionId, number, entry, upload, user, via, now);
         await c.ExecuteAsync("""
             UPDATE artifacts SET kind = @kind, kind_locked = kind_locked OR @locked, title = COALESCE(@title, title),
-                visibility = COALESCE(@visibility, visibility), spa = COALESCE(@spa, spa), updated_at = @now
+                visibility = COALESCE(@visibility, visibility), updated_at = @now
             WHERE id = @id
-            """, new { id = artifact.Id, kind, locked = input.Kind is not null, title = input.Title, visibility = input.Visibility, spa = input.Spa, now }, tx);
+            """, new { id = artifact.Id, kind, locked = input.Kind is not null, title = input.Title, visibility = input.Visibility, now }, tx);
         await tx.CommitAsync();
 
         if (input.Tags is { } tags)

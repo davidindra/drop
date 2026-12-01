@@ -304,19 +304,23 @@ public sealed class ContentHandler(
                 return;
             }
 
-            // SPA mode: a path without a file extension belongs to the client-side routing; show the entry file.
-            if (a.Spa && a.Kind == Kind.Site && entryPath is not null && !Path.HasExtension(trimmed)
-                && await store.GetFileAsync(versionId, entryPath) is { } entryFile)
+            // A site with its own 404.html gets it. Else a page navigation to a path without a file
+            // extension shows the entry file: a single-page application does its routing in the browser.
+            // This is the rule of Cloudflare Pages; thus the user does not have to select an "SPA mode".
+            if (a.Kind == Kind.Site)
             {
-                await SendFileAsync(ctx, entryFile, 200);
-                return;
-            }
+                if (await store.GetFileAsync(versionId, "404.html") is { } notFound)
+                {
+                    await SendFileAsync(ctx, notFound, 404);
+                    return;
+                }
 
-            var notFound = a.Kind == Kind.Site ? await store.GetFileAsync(versionId, "404.html") : null;
-            if (notFound is not null)
-            {
-                await SendFileAsync(ctx, notFound, 404);
-                return;
+                if (entryPath is not null && !Path.HasExtension(trimmed) && IsPageNavigation(ctx.Request)
+                    && await store.GetFileAsync(versionId, entryPath) is { } entryFile)
+                {
+                    await SendFileAsync(ctx, entryFile, 200);
+                    return;
+                }
             }
 
             await WriteTextAsync(ctx, 404, t["The artifact does not contain this file."]);
@@ -324,6 +328,15 @@ public sealed class ContentHandler(
         }
 
         await SendFileAsync(ctx, file, 200);
+    }
+
+    /// <summary>A request for a page (not a script, an image or a fetch). Old browsers do not send Sec-Fetch-Dest; then use Accept.</summary>
+    private static bool IsPageNavigation(HttpRequest request)
+    {
+        var dest = request.Headers["Sec-Fetch-Dest"].ToString();
+        return dest.Length > 0
+            ? dest is "document" or "iframe"
+            : request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task SendFileAsync(HttpContext ctx, FileRow file, int status)

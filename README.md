@@ -112,7 +112,7 @@ curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: applicati
 | `GET` | `/api/v1/artifacts/{id}` | details, files, versions |
 | `PUT` | `/api/v1/artifacts/{id}` | a new version (the same formats as POST) |
 | `POST` | `/api/v1/artifacts/{id}/versions/{n}/restore` | restore version n as a new version |
-| `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `spa`, `tags` (owner only) |
+| `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `tags` (owner only) |
 | `DELETE` | `/api/v1/artifacts/{id}` | delete |
 | `GET` | `/api/v1/me` | the current user |
 | `GET`/`POST` | `/api/v1/tags` | my tags (name, description, number of artifacts) / create a tag `{name, description}` |
@@ -121,8 +121,11 @@ curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: applicati
 
 Upload options (query or form fields): `title`, `visibility` (`private`/`users`/`public`), `tags` (comma-separated; a new name creates a tag),
 `kind` (`site`/`files`/`auto`), `entry` (the entry file), `expires` (`24h`, `7d`, `never`),
-`unpack=1` (unpack an uploaded .zip/.tar.gz in a multipart request), `spa=1` (SPA mode: an unknown path
-without a file extension shows the entry file, for client-side routing).
+`unpack=1` (unpack an uploaded .zip/.tar.gz in a multipart request).
+
+Unknown paths in a site: if the site has a `404.html`, drop shows it with the status 404. Else a page
+request for a path without a file extension shows the entry file. Thus a single-page application with
+client-side routing works without a setting (the same rule as Cloudflare Pages).
 
 drop finds the kind automatically: `index.html` in the root, or one HTML file only, is a site.
 All other uploads are files. A common root folder (`dist/…`) is removed from the paths. The
