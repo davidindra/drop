@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Drop.Pages;
 
 /// <summary>The admin overview: users, artifacts, disk usage and the maintenance job.</summary>
-public sealed class AdminModel(Store store, DropOptions options, Maintenance maintenance) : PageModel
+public sealed class AdminModel(Store store, DropOptions options, Maintenance maintenance, ScheduledBackup backup) : PageModel
 {
     public IReadOnlyList<Store.UserStats> Users { get; private set; } = [];
     public Store.Totals Totals { get; private set; } = new();
@@ -18,6 +18,7 @@ public sealed class AdminModel(Store store, DropOptions options, Maintenance mai
     public long ThumbBytes { get; private set; }
     public long DbBytes { get; private set; }
     public Maintenance Maintenance => maintenance;
+    public ScheduledBackup Backup => backup;
     public DropOptions Options => options;
 
     public async Task<IActionResult> OnGetAsync()

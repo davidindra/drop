@@ -43,6 +43,30 @@
 </section>
 
 <section class="card">
+    <h2>@T["Backup"]</h2>
+    @if (Model.Options.BackupDir is null)
+    {
+        <p class="muted small">@T["Scheduled backups are off. Set DROP_BACKUP_DIR to switch them on, or use the command dotnet Drop.dll backup (see the README)."]</p>
+    }
+    else
+    {
+        <p class="muted small">@T.Format("A backup every {0} into {1}, the newest {2} are kept.", $"{Model.Options.BackupInterval.TotalHours:0} h", Model.Options.BackupDir, Model.Options.BackupKeep)</p>
+        @if (Model.Backup.LastError is { } err)
+        {
+            <div class="notice warn">@T.Format("The last backup failed: {0}", err)</div>
+        }
+        @if (Model.Backup.Last is { Bytes: > 0 } last)
+        {
+            <p>@T.Format("Last backup: {0}", "") <time datetime="@last.CreatedAt.UtcDateTime.ToString("O")">@last.CreatedAt</time> <span class="muted">(@T.Size(last.Bytes))</span></p>
+        }
+        else
+        {
+            <p class="muted">@T["No backup yet."]</p>
+        }
+    }
+</section>
+
+<section class="card">
     <h2>@T["Users"]</h2>
     <table class="grid">
         <thead><tr><th>@T["User"]</th><th>@T["Sign-in"]</th><th>@T["Last sign-in"]</th><th class="r">@T["Artifacts"]</th><th class="r">@T["Size"]</th></tr></thead>

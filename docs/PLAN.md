@@ -232,8 +232,11 @@ docs/                PLAN.md, screenshots/
   (`/api/v1/tags`), the `drop` command (`--tag`, `drop tags`, `drop tag`).
 
 ### Phase 3: optional
-- View statistics.
-- Backup (SQLite `VACUUM INTO` and the blobs, or Litestream) and restore.
+- ✅ View statistics: the viewer page loads per day (not the owner, not the browser preloads);
+  a chart of 30 days on the detail page, the most viewed artifacts on the admin page, `views` in
+  the API detail.
+- ✅ Backup and restore: `dotnet Drop.dll backup|restore`, scheduled backups with
+  `DROP_BACKUP_DIR` (interval and number of files to keep), the status on the admin page.
 - Links with a password, links with a time limit.
 
 ### Possible future work (not necessary now, decided 2026-12-01)

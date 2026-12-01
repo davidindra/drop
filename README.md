@@ -70,6 +70,9 @@ All settings are environment variables:
 | `DROP_MAX_FILES` | `10000` | maximum number of files in an artifact |
 | `DROP_DEFAULT_EXPIRY` | – | default expiry (`7d`, `24h`…); empty = no expiry |
 | `DROP_PURGE_AFTER` | `30d` | the maintenance job (each hour) removes deleted and expired artifacts after this time, then the unused files |
+| `DROP_BACKUP_DIR` | — | the directory for the scheduled backups; empty: no scheduled backups (see Backup and restore) |
+| `DROP_BACKUP_EVERY` | `1d` | the interval of the scheduled backups |
+| `DROP_BACKUP_KEEP` | `7` | the number of scheduled backups to keep |
 
 Set exactly one sign-in method: OIDC, `DROP_USER` with `DROP_PASSWORD`, or `DROP_DEV_AUTH=true`. The application does not start without one.
 
@@ -171,5 +174,25 @@ the `v*` tags). The example is in [`deploy/`](deploy/): `compose.yml` and `drop.
 reverse proxy must send the application name and `*.<content domain>` to the container (port
 8080). It must send the `Host` header without a change and set `X-Forwarded-Proto`. Its body size
 limit must be at least `DROP_MAX_UPLOAD` (in nginx: `client_max_body_size`). The data is in
-`/data`: the database, the files and the keys for the cookie signatures. Make a backup of the
-full directory.
+`/data`: the database, the files and the keys for the cookie signatures.
+
+### Backup and restore
+
+A backup is one `.tar.gz` file. It contains a consistent copy of the database (SQLite
+`VACUUM INTO`), the files that the database uses and the keys. The previews are not in it, because
+drop makes them again. You can make a backup while drop runs.
+
+- Scheduled backups: set `DROP_BACKUP_DIR` (for example `/data/backups` or a separate volume).
+  `DROP_BACKUP_EVERY` sets the interval (default `1d`) and `DROP_BACKUP_KEEP` the number of files
+  to keep (default `7`). The admin page shows the last backup.
+- Manual backup: `docker compose exec drop dotnet Drop.dll backup /data/backups/now.tar.gz`.
+- Restore: stop drop, then run the command with the same volume and start drop again:
+
+```bash
+docker compose stop drop
+docker compose run --rm -v "$PWD/drop-backup.tar.gz:/restore.tar.gz:ro" drop restore /restore.tar.gz --force
+docker compose start drop
+```
+
+Without `--force`, the restore does not replace an existing database. The restore first extracts
+and examines the archive, thus a bad archive does not change the data.

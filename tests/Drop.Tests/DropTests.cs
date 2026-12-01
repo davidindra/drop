@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using Drop.Config;
+using Drop.Storage;
 using Microsoft.Extensions.Configuration;
 
 namespace Drop.Tests;
@@ -422,6 +423,43 @@ public sealed class DropTests
         var (_, bob) = await app.UserWithTokenAsync("bob");
         var other = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}", bob)), HttpStatusCode.OK);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, other.GetProperty("views").ValueKind);
+    }
+
+    [Fact]
+    public async Task Backup_and_restore_keep_the_artifacts()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("index.html", "saved"), ("img/a.txt", "aaa")))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+        var data = app.Services.GetRequiredService<DropOptions>().DataDir;
+
+        var dir = Directory.CreateTempSubdirectory("drop-backup-test").FullName;
+        try
+        {
+            var r = await Backup.CreateAsync(data, Path.Combine(dir, "b.tar.gz"));
+            Assert.Equal(2, r.Blobs);
+
+            var target = Path.Combine(dir, "data");
+            Assert.True(await Backup.RestoreAsync(r.Path, target, force: false) >= 3);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Backup.RestoreAsync(r.Path, target, force: false)); // the data exists
+            await Backup.RestoreAsync(r.Path, target, force: true);
+
+            await using var c2 = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(target, "drop.db")};Pooling=False");
+            await c2.OpenAsync();
+            Assert.Equal(1L, await Dapper.SqlMapper.ExecuteScalarAsync<long>(c2, "SELECT COUNT(*) FROM artifacts WHERE slug = @slug", new { slug }));
+            Assert.Equal(2, Directory.EnumerateFiles(Path.Combine(target, "blobs"), "*", SearchOption.AllDirectories).Count());
+            Assert.True(Directory.EnumerateFiles(Path.Combine(target, "keys")).Any());
+
+            await File.WriteAllTextAsync(Path.Combine(dir, "bad.tar.gz"), "not an archive");
+            await Assert.ThrowsAnyAsync<Exception>(() => Backup.RestoreAsync(Path.Combine(dir, "bad.tar.gz"), Path.Combine(dir, "other"), force: false));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]

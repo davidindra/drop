@@ -42,6 +42,11 @@ public sealed class DropOptions
 
     /// <summary>The time after a delete or an expiry, until the maintenance job removes the data.</summary>
     public TimeSpan PurgeAfter { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>The directory for the scheduled backups (DROP_BACKUP_DIR). Null: no scheduled backups.</summary>
+    public string? BackupDir { get; init; }
+    public TimeSpan BackupInterval { get; init; } = TimeSpan.FromDays(1);
+    public int BackupKeep { get; init; } = 7;
     public bool DevAuth { get; init; }
     public OidcSettings? Oidc { get; init; }
     public LocalUser? Local { get; init; }
@@ -171,6 +176,13 @@ public sealed class DropOptions
             PurgeAfter = Get(c, "DROP_PURGE_AFTER") is { } purge
                 ? ParseDuration(purge) ?? throw new InvalidOperationException("DROP_PURGE_AFTER: the duration is not valid (for example 30d).")
                 : TimeSpan.FromDays(30),
+            BackupDir = string.IsNullOrEmpty(Get(c, "DROP_BACKUP_DIR")) ? null : Path.GetFullPath(Get(c, "DROP_BACKUP_DIR")!),
+            BackupInterval = Get(c, "DROP_BACKUP_EVERY") is { } every
+                ? ParseDuration(every) ?? throw new InvalidOperationException("DROP_BACKUP_EVERY: the duration is not valid (for example 1d, 12h).")
+                : TimeSpan.FromDays(1),
+            BackupKeep = Get(c, "DROP_BACKUP_KEEP") is { } keep
+                ? int.TryParse(keep, CultureInfo.InvariantCulture, out var k) && k > 0 ? k : throw new InvalidOperationException("DROP_BACKUP_KEEP: give a number larger than 0.")
+                : 7,
             DevAuth = devAuth,
             Oidc = oidc,
             Local = local,
