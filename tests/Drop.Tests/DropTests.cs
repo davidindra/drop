@@ -411,6 +411,12 @@ public sealed class DropTests
         Assert.Equal(3, restored.GetProperty("version").GetInt32());
         Assert.Equal("one", await c.GetStringAsync(url));
         Assert.Equal("two", await c.GetStringAsync(url + "__drop/v/2/"));
+
+        // the viewer asks for the current version; an older version does not ask
+        Assert.Contains("\"version\":3", await c.GetStringAsync($"/v/{slug}/state"));
+        Assert.Contains("data-version=\"3\"", await c.GetStringAsync($"/v/{slug}"));
+        Assert.DoesNotContain("data-version-check", await c.GetStringAsync($"/v/{slug}?version=1"));
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync("/v/nothere123/state")).StatusCode);
     }
 
     [Fact]

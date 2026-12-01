@@ -22,7 +22,14 @@
 <header class="vbar">
     <a class="brand" href="/" title="drop"><span class="logo" aria-hidden="true"></span></a>
     <div class="vbar-title">
-        <strong title="@a.Title">@a.Title</strong>
+        <span class="vbar-name">
+            <strong title="@a.Title">@a.Title</strong>
+            @* The viewer asks at intervals for the current version (app.js); not for an older version that the user selected. *@
+            @if (Model.Version is null)
+            {
+                <a class="vnew" href="/v/@a.Slug" hidden data-version-check="/v/@a.Slug/state" data-version="@a.VersionNumber">@Icons.Get("clock", 14) <span></span></a>
+            }
+        </span>
         <span class="muted small">@a.OwnerName · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time></span>
     </div>
     <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>

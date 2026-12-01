@@ -63,6 +63,33 @@
   // Viewer: full screen for the iframe with the content.
   document.querySelector("[data-fullscreen]")?.addEventListener("click", () => document.querySelector(".vframe")?.requestFullscreen?.());
 
+  // Viewer: ask for the current version each minute while the page is visible. If a newer version
+  // exists, show a link next to the title. The link loads the page again with the new version.
+  const vnew = document.querySelector("[data-version-check]");
+  if (vnew) {
+    const shown = Number(vnew.dataset.version);
+    let timer;
+    const check = async () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      try {
+        const res = await fetch(vnew.dataset.versionCheck, { cache: "no-store", credentials: "same-origin" });
+        if (res.status === 404) return; // deleted or no access: stop
+        if (res.ok) {
+          const state = await res.json();
+          if (state.version > shown) {
+            vnew.querySelector("span").textContent = t("New version {0}", state.version);
+            vnew.title = t("A newer version exists. Click to show it.");
+            vnew.hidden = false;
+          }
+        }
+      } catch { /* the network is not available; try again later */ }
+      timer = setTimeout(check, 60000);
+    };
+    timer = setTimeout(check, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  }
+
   // The menu below the cogwheel: close it with a click outside or with Esc.
   for (const m of document.querySelectorAll("details[data-menu]")) {
     document.addEventListener("click", (e) => { if (m.open && !m.contains(e.target)) m.open = false; });

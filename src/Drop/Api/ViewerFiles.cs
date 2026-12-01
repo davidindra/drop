@@ -22,6 +22,16 @@ public static class ViewerFiles
         app.MapGet("/v/{slug}/f/{**path}", FileAsync).AllowAnonymous();
         app.MapGet("/v/{slug}/zip", ZipAsync).AllowAnonymous();
         app.MapGet("/v/{slug}/t/{**path}", ThumbnailAsync).AllowAnonymous();
+        app.MapGet("/v/{slug}/state", StateAsync).AllowAnonymous();
+    }
+
+    /// <summary>The current version number. The viewer asks for it at intervals and tells about a newer version.</summary>
+    private static async Task<IResult> StateAsync(HttpContext ctx, string slug, Store store)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        return await LoadAsync(ctx, store, slug) is { } a
+            ? Results.Json(new { version = a.VersionNumber, updatedAt = Clock.Iso(a.UpdatedAt) })
+            : Results.NotFound();
     }
 
     private static async Task<ArtifactRow?> LoadAsync(HttpContext ctx, Store store, string slug)
