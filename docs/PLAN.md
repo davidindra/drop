@@ -224,7 +224,8 @@ docs/                PLAN.md, screenshots/
 - ✅ Older versions: the content of version n is at `…/__drop/v/<n>/…`, the viewer shows it with
   `/v/<id>?version=<n>`, and a restore makes a new version with the same files.
 - ✅ SPA mode: an unknown path without a file extension shows the entry file (`spa=1`).
-- **Admin overview:** users, number of artifacts, disk usage.
+- ✅ Admin overview `/admin`: users, artifacts, versions, disk usage, the largest artifacts, the
+  maintenance job (last run, start now).
 
 ### Phase 3: optional
 - View statistics.

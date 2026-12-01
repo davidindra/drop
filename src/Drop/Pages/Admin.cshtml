@@ -1,0 +1,78 @@
+@page "/admin"
+@model Drop.Pages.AdminModel
+@{
+    ViewData["Title"] = T["Admin"];
+    var t = Model.Totals;
+    var m = Model.Maintenance;
+}
+<h1>@T["Admin"]</h1>
+
+@if (Request.Query.ContainsKey("purged"))
+{
+    <div class="notice ok">@Icons.Get("check") <span>@T.Format("The maintenance removed {0} artifacts and {1} files ({2}).",
+        Request.Query["purged"].ToString(), Request.Query["blobs"].ToString(), T.Size(long.TryParse(Request.Query["bytes"], out var b) ? b : 0))</span></div>
+}
+
+<section class="stats">
+    <div class="stat"><b>@t.Users</b><span>@T["Users"]</span></div>
+    <div class="stat"><b>@t.Artifacts</b><span>@T["Artifacts"]</span></div>
+    <div class="stat"><b>@t.Versions</b><span>@T["Versions"]</span></div>
+    <div class="stat"><b>@T.Size(Model.BlobBytes + Model.ThumbBytes + Model.DbBytes)</b><span>@T["Disk usage"]</span></div>
+</section>
+
+<section class="card">
+    <h2>@T["Disk usage"]</h2>
+    <ul class="files">
+        <li><span>@T["files (blobs)"]</span><span class="muted">@T.Size(Model.BlobBytes)</span></li>
+        <li><span>@T["previews"]</span><span class="muted">@T.Size(Model.ThumbBytes)</span></li>
+        <li><span>@T["database"]</span><span class="muted">@T.Size(Model.DbBytes)</span></li>
+        @if (t.Removed > 0)
+        {
+            <li><span>@T["deleted, waiting for the removal"]</span><span class="muted">@T.Plural(t.Removed, "{0} artifact", "{0} artifacts")</span></li>
+        }
+    </ul>
+</section>
+
+<section class="card">
+    <h2>@T["Maintenance"]</h2>
+    <p class="muted small">@T.Format("Deleted and expired artifacts are removed {0} after the delete or the expiry. Unused files are removed then.", $"{Model.Options.PurgeAfter.TotalDays:0} d")</p>
+    <form method="post" asp-page-handler="Maintenance" class="row">
+        <span class="muted">@if (m.LastRun is { } run) { @T.Format("Last run: {0}", "") <time datetime="@run.UtcDateTime.ToString("O")">@run</time> } else { @T["not run yet since the start"] }</span>
+        <button>@T["Run the maintenance now"]</button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>@T["Users"]</h2>
+    <table class="grid">
+        <thead><tr><th>@T["User"]</th><th>@T["Sign-in"]</th><th>@T["Last sign-in"]</th><th class="r">@T["Artifacts"]</th><th class="r">@T["Size"]</th></tr></thead>
+        <tbody>
+        @foreach (var u in Model.Users)
+        {
+            <tr>
+                <td>@(u.Name ?? u.Username ?? u.Id)@if (u.IsAdmin) { <span class="badge">@T["admin"]</span> }</td>
+                <td class="muted">@u.Provider</td>
+                <td>@if (u.LastLoginAt is { } l) { <time datetime="@Clock.Iso(l)">@Clock.Iso(l)</time> } else { <span class="muted">@T["never"]</span> }</td>
+                <td class="r">@u.Artifacts</td>
+                <td class="r">@T.Size(u.Size)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</section>
+
+@if (Model.Largest.Count > 0)
+{
+    <section class="card">
+        <h2>@T["Largest artifacts"]</h2>
+        <table class="grid">
+            <thead><tr><th>@T["Title"]</th><th>@T["Owner"]</th><th class="r">@T["Size"]</th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.Largest)
+            {
+                <tr><td><a href="/a/@a.Slug">@a.Title</a></td><td class="muted">@a.OwnerName</td><td class="r">@T.Size(a.TotalSize ?? 0)</td></tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}

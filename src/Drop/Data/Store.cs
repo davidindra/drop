@@ -115,6 +115,58 @@ public sealed class Store(Db db)
         return rows.AsList();
     }
 
+    // ---- admin overview ----
+
+    // Classes with setters: Dapper maps the SQLite column types (Int64) to them, but not to record constructors.
+    public sealed class UserStats
+    {
+        public string Id { get; set; } = "";
+        public string Provider { get; set; } = "";
+        public string? Username { get; set; }
+        public string? Name { get; set; }
+        public bool IsAdmin { get; set; }
+        public long? LastLoginAt { get; set; }
+        public long CreatedAt { get; set; }
+        public long Artifacts { get; set; }
+        public long Size { get; set; }
+    }
+
+    public sealed class Totals
+    {
+        public long Users { get; set; }
+        public long Artifacts { get; set; }
+        public long Removed { get; set; }
+        public long Versions { get; set; }
+        public long Files { get; set; }
+    }
+
+    public async Task<IReadOnlyList<UserStats>> UserStatsAsync()
+    {
+        await using var c = await db.OpenAsync();
+        var rows = await c.QueryAsync<UserStats>("""
+            SELECT u.id, u.provider, u.username, u.name, u.is_admin AS IsAdmin, u.last_login_at AS LastLoginAt, u.created_at AS CreatedAt,
+                   COUNT(a.id) AS Artifacts, COALESCE(SUM(v.total_size), 0) AS Size
+            FROM users u
+            LEFT JOIN artifacts a ON a.owner_id = u.id AND a.deleted_at IS NULL
+            LEFT JOIN versions v ON v.id = a.current_version_id
+            GROUP BY u.id
+            ORDER BY Size DESC, u.created_at
+            """);
+        return rows.AsList();
+    }
+
+    public async Task<Totals> TotalsAsync()
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleAsync<Totals>("""
+            SELECT (SELECT COUNT(*) FROM users) AS Users,
+                   (SELECT COUNT(*) FROM artifacts WHERE deleted_at IS NULL) AS Artifacts,
+                   (SELECT COUNT(*) FROM artifacts WHERE deleted_at IS NOT NULL) AS Removed,
+                   (SELECT COUNT(*) FROM versions) AS Versions,
+                   (SELECT COUNT(*) FROM files) AS Files
+            """);
+    }
+
     public async Task<bool> SlugExistsAsync(SqliteConnection c, string slug) =>
         await c.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM artifacts WHERE slug = @slug", new { slug }) > 0;
 

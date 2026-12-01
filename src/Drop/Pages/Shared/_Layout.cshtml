@@ -27,6 +27,10 @@
             <nav>
                 <a href="/" class="@Active(path == "/" || path.StartsWith("/a/"))">@T["Artifacts"]</a>
                 <a href="/tokens" class="@Active(path.StartsWith("/tokens"))">@T["API tokens"]</a>
+                @if (me.IsAdmin)
+                {
+                    <a href="/admin" class="@Active(path.StartsWith("/admin"))">@T["Admin"]</a>
+                }
             </nav>
         }
         <div class="me">

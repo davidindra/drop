@@ -292,3 +292,13 @@ body.viewer-files .vbar { position: sticky; top: 0; z-index: 10; }
 /* viewer: an older version */
 .vversion { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .45rem .9rem; background: var(--warn-soft); color: var(--text); font-size: .9rem; border-bottom: 1px solid var(--line); }
 .vversion .ic { color: var(--warn); }
+
+/* admin overview */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; margin: 1rem 0; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem 1rem; }
+.stat b { display: block; font-size: 1.5rem; }
+.stat span { color: var(--muted); font-size: .85rem; }
+table.grid { width: 100%; border-collapse: collapse; }
+table.grid th, table.grid td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
+table.grid th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+table.grid .r { text-align: right; }

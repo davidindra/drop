@@ -628,6 +628,23 @@ public sealed class DropTests
         Assert.Contains(">admin<", home);
         Assert.Contains("API tokens", await c.GetStringAsync("/tokens"));
 
+        // the admin overview: only for admins
+        var admin = await c.GetStringAsync("/admin");
+        Assert.Contains("Disk usage", admin);
+        var maint = new HttpRequestMessage(HttpMethod.Post, "/admin?handler=Maintenance")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = System.Text.RegularExpressions.Regex.Match(admin, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value,
+            }),
+        };
+        var ran = await c.SendAsync(maint);
+        Assert.Equal(HttpStatusCode.Redirect, ran.StatusCode);
+        Assert.StartsWith("/admin?purged=0", ran.Headers.Location!.OriginalString);
+        var user = app.Client();
+        await TestApp.LoginAsync(user, "erin");
+        Assert.Equal(HttpStatusCode.NotFound, (await user.GetAsync("/admin")).StatusCode);
+
         var csrf = await TestApp.CsrfAsync(c);
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/artifacts") { Content = TestApp.Multipart(Site) };
         req.Headers.Add("X-Drop-CSRF", csrf);
