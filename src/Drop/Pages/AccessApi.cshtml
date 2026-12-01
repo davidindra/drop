@@ -1,0 +1,42 @@
+@page "/access/api"
+@inject Drop.Content.ContentUrls Urls
+@{
+    ViewData["Title"] = "API";
+    var origin = Urls.AppOrigin();
+}
+<h1>@T["Access"]</h1>
+<partial name="_AccessTabs" model="@("api")" />
+
+<p class="muted lead">@T["The REST API uploads and manages artifacts from scripts and programs. Send an access token in the header Authorization: Bearer <token>. The responses are JSON."]</p>
+
+<p class="row">
+    <a class="button primary" href="/api/swagger/">@Icons.Get("open", 16) @T["Full specification (Swagger UI)"]</a>
+    <a class="button" href="/api/openapi.json">OpenAPI JSON</a>
+    <a class="button" href="/access/tokens">@Icons.Get("key", 16) @T["Create an access token"]</a>
+</p>
+
+<section class="card">
+    <h2>@T["Examples"]</h2>
+    <pre># @T["one file"]
+curl -T report.pdf -H "Authorization: Bearer $DROP_TOKEN" @origin/api/v1/put/report.pdf
+
+# @T["a folder with a site (zip), for signed-in users, with a tag"]
+(cd dist &amp;&amp; zip -qr - .) | curl --data-binary @@- -H 'Content-Type: application/zip' \
+  -H "Authorization: Bearer $DROP_TOKEN" '@origin/api/v1/artifacts?title=Dashboard&amp;visibility=users&amp;tags=report'
+
+# @T["more files (the file name is the path in the artifact)"]
+curl -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@@index.html' -F 'files=@@app.js' -F 'files=@@logo.png;filename=img/logo.png' \
+  @origin/api/v1/artifacts
+
+# @T["a new version with the same link"]
+curl -X PUT -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@@index.html' @origin/api/v1/artifacts/&lt;id&gt;
+
+# @T["change the visibility and the expiry"]
+curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"visibility":"public","expires":"7d"}' @origin/api/v1/artifacts/&lt;id&gt;
+
+# @T["my artifacts and my tags"]
+curl -H "Authorization: Bearer $DROP_TOKEN" '@origin/api/v1/artifacts?tag=report'
+curl -H "Authorization: Bearer $DROP_TOKEN" @origin/api/v1/tags</pre>
+    <p class="muted small">@T["The response is JSON with the link (url) and the identifier (id). Visibility: private, users, public. Expiry: expires=7d."]</p>
+</section>

@@ -82,7 +82,8 @@ from the `Accept-Language` header, else it is English.
 ## API
 
 Authentication: `Authorization: Bearer drop_…`. Each user creates tokens in the web user
-interface, section API tokens.
+interface (Access → Access tokens). The full specification is at `/api/swagger` (Swagger UI) and
+`/api/openapi.json` (OpenAPI 3.1); the page Access → API shows examples.
 
 ```bash
 # one file (like filebin)

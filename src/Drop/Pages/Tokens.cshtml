@@ -2,12 +2,13 @@
 @model Drop.Pages.TokensModel
 @inject Drop.Content.ContentUrls Urls
 @{
-    ViewData["Title"] = T["API tokens"];
+    ViewData["Title"] = T["Access tokens"];
     var origin = Urls.AppOrigin();
 }
 <h1>@T["Access"]</h1>
 <partial name="_AccessTabs" model="@("tokens")" />
 <p class="muted lead">@T["A token lets scripts, CI or Claude upload and manage artifacts without a sign-in in the browser. It has the same permissions as you, thus keep it as safe as a password."]</p>
+<p class="muted small">@T["Use the token with the API, MCP or the drop command (see the other tabs)."]</p>
 
 @if (Model.NewToken is not null)
 {
@@ -66,17 +67,3 @@
         </ul>
     </section>
 }
-
-<details class="card">
-    <summary><h2>@T["How to use the API"]</h2></summary>
-    <pre># one file
-curl -T report.pdf -H "Authorization: Bearer $DROP_TOKEN" @origin/api/v1/put/report.pdf
-
-# a folder with a site (zip), public
-(cd dist &amp;&amp; zip -qr - .) | curl --data-binary @@- -H 'Content-Type: application/zip' \
-  -H "Authorization: Bearer $DROP_TOKEN" '@origin/api/v1/artifacts?title=Dashboard&amp;visibility=public'
-
-# a new version with the same link
-curl -X PUT -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@@index.html' @origin/api/v1/artifacts/&lt;id&gt;</pre>
-    <p class="muted small">@T["The response is JSON with the link (url) and the identifier (id). Visibility: private, users, public. Expiry: expires=7d."]</p>
-</details>

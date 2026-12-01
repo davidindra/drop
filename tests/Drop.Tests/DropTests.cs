@@ -855,7 +855,14 @@ public sealed class DropTests
         var home = await c.GetStringAsync("/");
         Assert.Contains("My artifacts", home);
         Assert.Contains(">admin<", home);
-        Assert.Contains("API tokens", await c.GetStringAsync("/access/tokens"));
+        Assert.Contains("Access tokens", await c.GetStringAsync("/access/tokens"));
+        Assert.Contains("/api/swagger/", await c.GetStringAsync("/access/api"));
+        var spec = await c.GetStringAsync("/api/openapi.json");
+        Assert.Contains("\"/api/v1/artifacts/{slug}\"", spec);
+        Assert.Contains("Upload a new artifact", spec);
+        Assert.Contains("bearer", spec);
+        Assert.DoesNotContain("/healthz", spec);                          // only the REST API
+        Assert.Contains("swagger-ui", await app.Client().GetStringAsync("/api/swagger/index.html"));
         Assert.Equal("/access/tokens", (await c.GetAsync("/tokens")).Headers.Location!.OriginalString);
         Assert.Contains("claude mcp add --transport http drop https://drop.test/mcp", await c.GetStringAsync("/access/mcp"));
         Assert.Contains("https://drop.test/cli/drop", await c.GetStringAsync("/access/cli"));

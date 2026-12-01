@@ -49,6 +49,7 @@ public static class DropApp
         services.AddSingleton<ScheduledBackup>();
         services.AddHostedService(sp => sp.GetRequiredService<ScheduledBackup>());
         services.AddSingleton<ContentHandler>();
+        services.AddDropOpenApi();
 
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = options.MaxUploadBytes + 1024 * 1024);
 
@@ -121,7 +122,9 @@ public static class DropApp
             if (!ctx.Request.Path.StartsWithSegments("/auth/grant"))
             {
                 h.XFrameOptions = "DENY";
-                h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+                // Swagger UI has inline styles; the page shows only the API description of this server.
+                var styles = ctx.Request.Path.StartsWithSegments("/" + OpenApiSetup.UiPrefix) ? "'self' 'unsafe-inline'" : "'self'";
+                h.ContentSecurityPolicy = $"default-src 'self'; img-src 'self' data:; style-src {styles}; script-src 'self'; "
                     + $"frame-src {urls.FrameSource()}; frame-ancestors 'none'; form-action 'self' "
                     + (options.Oidc is null ? "" : new Uri(options.Oidc.Issuer).GetLeftPart(UriPartial.Authority));
             }
@@ -130,6 +133,12 @@ public static class DropApp
         });
 
         app.UseStaticFiles();
+        app.UseSwaggerUI(o =>
+        {
+            o.RoutePrefix = OpenApiSetup.UiPrefix;
+            o.SwaggerEndpoint(OpenApiSetup.DocumentPath, "drop API");
+            o.DocumentTitle = "drop API";
+        });
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -162,6 +171,7 @@ public static class DropApp
             return Results.Redirect(back);
         }).AllowAnonymous();
         app.MapDropApi();
+        app.MapOpenApi(OpenApiSetup.DocumentPath).AllowAnonymous();
         app.MapViewerFiles();
 
         // MCP for agents: only an API token, not the sign-in cookie (a cookie request could come from a different site).
