@@ -1,7 +1,8 @@
 # drop — plán vývoje
 
-**Stav (2026-12-01):** fáze 0 a MVP (fáze 1) hotové kromě produkčního nasazení a přechodu
-(body 11 a „Přechod z artifact-serveru“). Vývojová instance běží v devenvu jako svc `drop-dev`.
+**Stav (2026-12-01):** fáze 0 a 1 hotové, běží na https://drop.davidindra.cz (homelab
+`hl … drop-app`, port 33089). Přechod z artifact-serveru proveden (body 1–7), zbývá úklid (bod 8).
+Z fáze 2 hotový prohlížeč `/v/<id>` a příkaz `drop`. Vývojová instance: svc `drop-dev` v devenvu.
 
 Jednoduchá self-hosted služba pro sdílení souborů a HTML webů (obdoba filebin.net a
 Claude Artifacts). Nahrává se přes web nebo API, výsledkem je URL; prohlížení je ve výchozím
@@ -202,7 +203,7 @@ docs/                PLAN.md, API.md
 - vývoj v devenvu: svc `drop-dev` na `0.0.0.0:32089`, `DROP_DEV_AUTH=true`, režim cest
   (`http://localhost:32089/c/<slug>/`); režim subdomén lokálně přes `DROP_CONTENT_DOMAIN=content.localhost`
 
-### Fáze 1 — MVP (2–3 dny) ✅ kromě bodu 11
+### Fáze 1 — MVP (2–3 dny) ✅
 1. směrování podle Host (aplikace / obsah / neznámý host → 404)
 2. OIDC přihlášení, uživatelé, cookie aplikace, odhlášení
 3. API tokeny (web + ověřování Bearer)
@@ -215,7 +216,7 @@ docs/                PLAN.md, API.md
 10. integrační testy: směrování podle Host, oprávnění pro všechny tři úrovně, tokeny,
     zip-slip, limity, nová verze na stejné URL
 11. nasazení na homelab (compose, NPM: `drop.davidindra.cz` + `*.dropcontent.davidindra.cz`
-    s wildcard certifikátem), přepnutí z artifact-serveru — **zbývá**
+    s wildcard certifikátem), přepnutí z artifact-serveru ✅
 
 **MVP je hotové, když:** přihlásím se přes Authentik, vygeneruju token, `curl -T` vrátí URL,
 složka s webem se zobrazí včetně podsouborů, soukromý artefakt bez přihlášení nevidím,
@@ -226,7 +227,7 @@ po přepnutí na veřejný ano, nová verze je na stejné URL, a všechno běž�
   otevření adresy obsahu se na něj přesměruje (Fetch Metadata), `?download=1` stáhne
 - **MCP endpoint** `/mcp` (Streamable HTTP, Bearer token): `publish`, `update`, `list`,
   `get`, `set_visibility`, `delete`; registrace do Claude Code
-- příkaz `drop` v devenvu přepsat na tenký wrapper nad API (nahradí ten pro artifact-server)
+- ✅ příkaz `drop` (`tools/drop`) jako tenký klient nad API; zbývá rozdat do ostatních devenvů
 - expirace artefaktů + úklid (prošlé artefakty, nereferencované bloby)
 - prohlížení starších verzí (`https://<slug>…/__drop/v/<n>/…` nebo vlastní host verze)
 - stažení artefaktu jako zip; režim SPA (fallback na `index.html`)
@@ -257,6 +258,9 @@ obsah `*.dropcontent.davidindra.cz`. Cíl: vlastní drop na `drop.davidindra.cz`
 6. převést, co stojí za to (malý skript přes API artifact-serveru), jinak začít načisto
 7. příkaz `drop` v devenvu přepsat na nové API a upravit sekci „Artefakty a sdílení souborů“
    v `CLAUDE.md` (`~/.config/drop/apikey` → token `drop_…` z nového webu)
+Stav 2026-12-01: body 1–7 hotové (drop-app na homelabu, port 33089; 3 artefakty převedené, mapa
+v `projects/artifact-server/migrace-odkazy.json` v devenvu personal; nový příkaz `drop`).
+
 8. **úklid** po týdnu klidu:
    - homelab: zastavit a odstranit artifact-server (`hl stop drop`, `~/homelab/drop/`), zálohu dat ponechat
    - NPM: smazat proxy host `drop.indrovi.cz`

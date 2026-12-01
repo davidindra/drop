@@ -109,6 +109,19 @@ Druh se pozná sám: `index.html` v kořeni nebo jediný HTML soubor je web, jin
 Kořen u souborů ukáže seznam, u jediného souboru na něj přesměruje. Společná kořenová složka
 (`dist/…`) se z cest odstraní.
 
+## Příkaz `drop`
+
+[`tools/drop`](tools/drop) je tenký klient nad API (bash, `curl`, `tar`, `python3`):
+
+```bash
+drop report.pdf                      # → https://drop.example.com/v/<id>
+drop ./dist --name "Dashboard" --public
+drop ./dist --update <id>            # nová verze, odkaz zůstane
+drop ls · drop info <id> · drop set <id> --private · drop rm <id>
+```
+
+Nastavení: `DROP_SERVER`, token v `DROP_TOKEN` nebo v souboru `~/.config/drop/token`.
+
 ## Vývoj
 
 ```bash
