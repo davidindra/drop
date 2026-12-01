@@ -16,6 +16,12 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentAuth auth) :
     public string ShareUrl { get; private set; } = "";
     public string? DownloadUrl { get; private set; }
 
+    /// <summary>
+    /// Sandbox iframu jen pro obsah, který může spouštět skripty (HTML, SVG, XML, výpis souborů).
+    /// Chrome v sandboxovaném iframu zablokuje prohlížeč PDF („blokováno prohlížečem Chrome“).
+    /// </summary>
+    public bool Sandbox { get; private set; } = true;
+
     public async Task<IActionResult> OnGetAsync(string slug, string? p)
     {
         var a = await store.GetArtifactBySlugAsync(slug);
@@ -39,6 +45,19 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentAuth auth) :
         FrameUrl = a.Visibility != Visibility.Public && Me is not null
             ? auth.GrantRedirect(a.Slug, Me.Id, inner)
             : urls.Root(a.Slug) + inner.TrimStart('/');
+        var target = inner.Split('?', 2)[0].TrimStart('/');
+        if (target.Length == 0 && a.EntryPath is not null && (a.Kind == Kind.Site || a.FileCount == 1))
+        {
+            target = a.EntryPath;
+        }
+        else if (target.Length > 0 && target.EndsWith('/'))
+        {
+            target += "index.html";
+        }
+
+        var file = target.Length == 0 ? null : await store.GetFileAsync(a.CurrentVersionId, Uri.UnescapeDataString(target));
+        Sandbox = file is null || ContentTypes.IsActiveDocument(file.ContentType);
+
         if (a.FileCount == 1 && a.EntryPath is not null)
         {
             DownloadUrl = urls.File(a.Slug, a.EntryPath) + "?download=1";

@@ -329,7 +329,8 @@ public sealed class ContentHandler(
           .Append("<h1>").Append(title).Append("</h1><p>").Append(files.Count).Append(" souborů · ").Append(Format.Size(files.Sum(f => f.Size))).Append("</p><table>");
         foreach (var f in files)
         {
-            sb.Append("<tr><td><a href=\"").Append(WebUtility.HtmlEncode(ContentUrls.EscapePath(f.Path))).Append("\">")
+            // nová karta: soubor (např. PDF) se otevře v prohlížeči /v/ bez sandboxu výpisu
+            sb.Append("<tr><td><a target=\"_blank\" rel=\"noopener\" href=\"").Append(WebUtility.HtmlEncode(ContentUrls.EscapePath(f.Path))).Append("\">")
               .Append(WebUtility.HtmlEncode(f.Path)).Append("</a></td><td class=\"s\">").Append(Format.Size(f.Size)).Append("</td></tr>");
         }
 

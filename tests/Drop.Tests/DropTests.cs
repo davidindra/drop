@@ -126,6 +126,10 @@ public sealed class DropTests
         Assert.Equal(HttpStatusCode.OK, dl.StatusCode);
         Assert.Equal("attachment", dl.Content.Headers.ContentDisposition!.DispositionType);
 
+        // sandbox jen u aktivního obsahu: web ano, CSS/obrázek ne
+        Assert.Contains("sandbox=\"allow-scripts", html);
+        Assert.DoesNotContain("sandbox=", await (await c.GetAsync($"/v/{slug}?p=%2Fstyle.css")).Content.ReadAsStringAsync());
+
         // vnitřní cesta nesmí utéct z artefaktu
         var evil = await (await c.GetAsync($"/v/{slug}?p=%2F%2Fevil.example")).Content.ReadAsStringAsync();
         Assert.Contains($"src=\"{content}\"", evil);
@@ -225,6 +229,11 @@ public sealed class DropTests
         Assert.Equal("zprava Q4.pdf", a.GetProperty("title").GetString());
         var fileUrl = a.GetProperty("fileUrl").GetString()!;
         Assert.EndsWith("/zprava%20Q4.pdf", fileUrl);
+
+        // PDF v prohlížeči bez sandboxu (Chrome by ho v sandboxovaném iframu zablokoval)
+        var pdfView = await (await c.GetAsync(a.GetProperty("url").GetString())).Content.ReadAsStringAsync();
+        Assert.Contains("<iframe", pdfView);
+        Assert.DoesNotContain("sandbox=", pdfView);
 
         var root = await c.GetAsync(a.GetProperty("contentUrl").GetString());
         Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
