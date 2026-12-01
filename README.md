@@ -9,6 +9,15 @@ Jednoduchá self-hosted služba pro sdílení souborů a HTML webů. Něco mezi
 - nová verze obsahu na stejném odkazu
 - přihlášení přes OpenID Connect (Authentik apod.), osobní API tokeny
 - jeden kontejner, SQLite a soubory na disku
+- odkaz vede na prohlížeč s lištou (název, autor, kopírovat, stáhnout), obsah běží v iframu
+
+![Přehled artefaktů](docs/screenshots/prehled.png)
+
+| Nahrávání | Prohlížeč artefaktu |
+|---|---|
+| ![Nahrávání: náhled toho, co se nahraje, a volba viditelnosti](docs/screenshots/nahravani.png) | ![Prohlížeč: lišta a obsah v iframu](docs/screenshots/prohlizec.png) |
+| **Detail a správa** | **Tmavý režim** |
+| ![Detail artefaktu: odkaz, viditelnost, platnost, nová verze](docs/screenshots/detail.png) | ![Přehled v tmavém režimu](docs/screenshots/prehled-tmavy.png) |
 
 Plán a rozsah: [`docs/PLAN.md`](docs/PLAN.md).
 
