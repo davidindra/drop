@@ -16,6 +16,9 @@ namespace Drop;
 
 public static class DropApp
 {
+    /// <summary>The rate limit policy for the sign-in form (protection against password guessing).</summary>
+    public const string LoginRateLimit = "login";
+
     /// <summary>Build the application. Tests use <paramref name="configure"/> to add settings or the TestServer.</summary>
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
@@ -67,6 +70,15 @@ public static class DropApp
         services.AddWebEncoders(e => e.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
         ConfigureAuthentication(services, options);
         services.AddAuthorization();
+        services.AddRateLimiter(r =>
+        {
+            r.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            r.AddPolicy(LoginRateLimit, ctx => HttpMethods.IsPost(ctx.Request.Method)
+                ? System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                    ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) })
+                : System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("get"));
+        });
         services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/").AllowAnonymousToPage("/Index").AllowAnonymousToPage("/View").AllowAnonymousToPage("/Login").AllowAnonymousToPage("/Denied"));
 
         var app = builder.Build();
@@ -115,6 +127,7 @@ public static class DropApp
         app.UseStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseRateLimiter();
         app.UseAntiforgery();
 
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous();

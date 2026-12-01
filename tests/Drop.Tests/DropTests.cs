@@ -38,9 +38,16 @@ public sealed class DropTests
             await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", token, TestApp.Multipart(Site))), HttpStatusCode.Created);
         var slug = created.GetProperty("id").GetString()!;
         Assert.Equal("site", created.GetProperty("kind").GetString());
-        Assert.Equal("users", created.GetProperty("visibility").GetString());
+        Assert.Equal("private", created.GetProperty("visibility").GetString()); // the default is "only me"
         Assert.Equal("Zürich & web", created.GetProperty("title").GetString());
         Assert.Equal($"https://{slug}.content.test/", created.GetProperty("contentUrl").GetString());
+
+        // A different user cannot see a private artifact; share it with signed-in users.
+        var carol = app.Client();
+        await TestApp.LoginAsync(carol, "carol");
+        Assert.Equal(HttpStatusCode.Forbidden, (await carol.GetAsync($"/auth/grant?slug={slug}&r=%2F")).StatusCode);
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", token,
+            JsonContent.Create(new { visibility = "users" }))), HttpStatusCode.OK);
 
         // Anonymous: redirect to the grant in the application.
         var anon = await c.GetAsync($"https://{slug}.content.test/style.css");
@@ -405,7 +412,7 @@ public sealed class DropTests
         await using var app = await TestApp.StartAsync(subdomain: false);
         var (_, t) = await app.UserWithTokenAsync("alice");
         var c = app.Client();
-        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=users", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
         Assert.Equal($"{TestApp.AppUrl}/c/{slug}/", a.GetProperty("contentUrl").GetString());
 
@@ -454,7 +461,7 @@ public sealed class DropTests
         var (_, t) = await app.UserWithTokenAsync("alice");
         var c = app.Client();
         c.BaseAddress = new Uri("http://david-homelab:32089");
-        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=users", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
         Assert.Equal($"http://david-homelab:32089/c/{slug}/", a.GetProperty("contentUrl").GetString());
 
@@ -626,6 +633,67 @@ public sealed class DropTests
         var o = DropOptions.FromConfiguration(cfg);
         Assert.Equal(mode, o.ContentMode.ToString());
         Assert.Equal(expected, new Content.ContentUrls(o, new Microsoft.AspNetCore.Http.HttpContextAccessor()).Root("abc"));
+    }
+
+    [Fact]
+    public async Task One_local_user_signs_in_with_the_configured_password()
+    {
+        await using var app = await TestApp.StartAsync(extra: new()
+        {
+            ["DROP_DEV_AUTH"] = null, ["DROP_USER"] = "david", ["DROP_PASSWORD"] = "correct horse battery",
+        });
+        var c = app.Client();
+        var page = await c.GetStringAsync("/login");
+        Assert.Contains("type=\"password\"", page);
+        var token = System.Text.RegularExpressions.Regex.Match(page, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+
+        HttpContent Form(string user, string password) => new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["username"] = user, ["password"] = password, ["__RequestVerificationToken"] = token, ["returnUrl"] = "/tokens",
+        });
+
+        var bad = await c.PostAsync("/login", Form("david", "wrong password"));
+        Assert.Equal(HttpStatusCode.OK, bad.StatusCode);
+        Assert.Contains("The user name or the password is not correct.", await bad.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/v1/me")).StatusCode);
+
+        var ok = await c.PostAsync("/login", Form("david", "correct horse battery"));
+        Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
+        Assert.Equal("/tokens", ok.Headers.Location!.OriginalString);
+        var me = await TestApp.JsonAsync(await c.GetAsync("/api/v1/me"), HttpStatusCode.OK);
+        Assert.True(me.GetProperty("admin").GetBoolean());
+
+        // the dev user selection does not work in this mode: the user stays david
+        var anon = app.Client();
+        var anonToken = System.Text.RegularExpressions.Regex.Match(await anon.GetStringAsync("/login"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        await anon.PostAsync("/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["name"] = "mallory", ["__RequestVerificationToken"] = anonToken }));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/v1/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sign_in_attempts_are_limited()
+    {
+        await using var app = await TestApp.StartAsync(extra: new()
+        {
+            ["DROP_DEV_AUTH"] = null, ["DROP_USER"] = "david", ["DROP_PASSWORD"] = "correct horse battery",
+        });
+        var c = app.Client();
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 11; i++)
+        {
+            statuses.Add((await c.PostAsync("/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = "x" }))).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
+    }
+
+    [Theory]
+    [InlineData("DROP_USER", "david")]
+    [InlineData("DROP_PASSWORD", "long enough password")]
+    public void Local_user_needs_name_and_password(string key, string value)
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DROP_APP_URL"] = "https://x.test", [key] = value }).Build();
+        Assert.Throws<InvalidOperationException>(() => DropOptions.FromConfiguration(cfg));
     }
 
     [Fact]

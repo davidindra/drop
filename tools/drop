@@ -9,7 +9,7 @@
 #   drop rm <id>                             delete
 #
 # A directory with index.html (or one .html file) becomes a site; all other uploads become files.
-# The default visibility is signed-in users; --public gives access to all persons with the link.
+# The default visibility is only me; --users gives access to signed-in users, --public to all persons with the link.
 # Output: the link to the viewer (https://…/v/<id>); --json prints the full API response.
 #
 # Settings: DROP_SERVER (default https://drop.davidindra.cz), the token in DROP_TOKEN or in the

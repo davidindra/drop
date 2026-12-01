@@ -4,26 +4,45 @@
     ViewData["Title"] = T["Sign in"];
 }
 <section class="narrow">
-    <h1>@T["Sign in (development)"]</h1>
-    <p class="muted">@T["The server runs with DROP_DEV_AUTH=true: select the user for the sign-in. Nothing is verified. Use this only for local development."]</p>
-    @if (Model.Users.Count > 0)
+    @if (Model.LocalMode)
     {
-        <div class="userpick">
-            @foreach (var u in Model.Users)
-            {
-                <form method="post" class="inline">
-                    <input type="hidden" name="userId" value="@u.Id">
-                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
-                    <button>@u.DisplayName@(u.IsAdmin ? " ★" : "")</button>
-                </form>
-            }
-        </div>
+        <h1>@T["Sign in"]</h1>
+        @if (Model.Failed)
+        {
+            <p class="error">@T["The user name or the password is not correct."]</p>
+        }
+        <form method="post" class="card">
+            <label class="lbl" for="username">@T["User name"]</label>
+            <input id="username" name="username" autocomplete="username" required autofocus>
+            <label class="lbl" for="password">@T["Password"]</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+            <button class="primary">@T["Sign in"]</button>
+        </form>
     }
-    <form method="post" class="card">
-        <label class="lbl" for="name">@T["New user"]</label>
-        <input id="name" name="name" placeholder="@T["name, for example alice"]" maxlength="60" required>
-        <label class="check"><input type="checkbox" name="admin" value="true"> @T["admin"]</label>
-        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
-        <button class="primary">@T["Sign in"]</button>
-    </form>
+    else
+    {
+        <h1>@T["Sign in (development)"]</h1>
+        <p class="muted">@T["The server runs with DROP_DEV_AUTH=true: select the user for the sign-in. Nothing is verified. Use this only for local development."]</p>
+        @if (Model.Users.Count > 0)
+        {
+            <div class="userpick">
+                @foreach (var u in Model.Users)
+                {
+                    <form method="post" class="inline">
+                        <input type="hidden" name="userId" value="@u.Id">
+                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+                        <button>@u.DisplayName@(u.IsAdmin ? " ★" : "")</button>
+                    </form>
+                }
+            </div>
+        }
+        <form method="post" class="card">
+            <label class="lbl" for="name">@T["New user"]</label>
+            <input id="name" name="name" placeholder="@T["name, for example alice"]" maxlength="60" required>
+            <label class="check"><input type="checkbox" name="admin" value="true"> @T["admin"]</label>
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+            <button class="primary">@T["Sign in"]</button>
+        </form>
+    }
 </section>

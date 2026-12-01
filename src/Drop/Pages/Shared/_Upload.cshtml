@@ -43,7 +43,7 @@
             <input id="up-title" name="title" maxlength="200" placeholder="@T["Automatic (from the page title or the file name)"]">
 
             <span class="lbl">@T["Who can see it"]</span>
-            <partial name="_Visibility" model="new VisibilityPicker(Visibility.Users, false)" />
+            <partial name="_Visibility" model="new VisibilityPicker(Visibility.Private, false)" />
 
             <label class="lbl" for="up-expires">@T["Expiry"]</label>
             <select id="up-expires" name="expires">

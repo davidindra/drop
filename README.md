@@ -5,9 +5,9 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 
 - Upload a file, a folder, a zip/tar.gz or a full HTML site (web user interface or API) and get a link.
 - A site with its assets (CSS, JS, images, relative paths) runs as a normal site.
-- Visibility: **only me**, **signed-in users** (default) or **public**.
+- Visibility: **only me** (default), **signed-in users** or **public**.
 - A new version of the content keeps the same link.
-- Sign-in with OpenID Connect (Authentik or a different provider) and personal API tokens.
+- Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
 - The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
 - A "files" artifact shows a gallery with a lightbox, players for video and audio, and text previews.
 - One container, SQLite and files on disk. The user interface is in English and Czech.
@@ -59,6 +59,7 @@ All settings are environment variables:
 | `DROP_CONTENT_URL` | `<APP_URL>/c` | the content base for the path mode |
 | `DROP_OIDC_ISSUER`, `DROP_OIDC_CLIENT_ID`, `DROP_OIDC_CLIENT_SECRET` (`…_FILE`) | – | sign-in with OIDC; redirect URI `<APP_URL>/auth/callback` |
 | `DROP_OIDC_SCOPES` | `openid profile email` | |
+| `DROP_USER`, `DROP_PASSWORD` (`…_FILE`) | – | operation without SSO: one local user (an admin) with this user name and password; at least 8 characters, 10 sign-in attempts per 5 minutes per address |
 | `DROP_DEV_AUTH` | `false` | **development only**: the user selects a name, nothing is verified |
 | `DROP_ALLOWED_GROUPS` | – | who can sign in (claim `groups`); empty = each user that the identity provider permits |
 | `DROP_ADMIN_GROUPS`, `DROP_ADMIN_USERS` | – | admins (groups, or user names / e-mail addresses) |
@@ -68,7 +69,7 @@ All settings are environment variables:
 | `DROP_MAX_FILES` | `10000` | maximum number of files in an artifact |
 | `DROP_DEFAULT_EXPIRY` | – | default expiry (`7d`, `24h`…); empty = no expiry |
 
-Set OIDC or `DROP_DEV_AUTH=true`. The application does not start without one of them.
+Set exactly one sign-in method: OIDC, `DROP_USER` with `DROP_PASSWORD`, or `DROP_DEV_AUTH=true`. The application does not start without one.
 
 The user interface language comes from the cookie `drop-lang` (the switch in the header), else
 from the `Accept-Language` header, else it is English.

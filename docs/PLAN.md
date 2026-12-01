@@ -20,7 +20,7 @@ tokens.
 - Upload one file, more files, a folder or a zip/tar.gz and get a URL.
 - An HTML site with its assets (CSS, JS, images, relative paths) runs as a normal site.
 - Personal API tokens that each user creates.
-- Visibility: only me, signed-in users (default), public.
+- Visibility: only me (default), signed-in users, public.
 - A new version of the content keeps the same URL.
 - Operation in Docker, the image on GHCR, few dependencies.
 - The user interface in English and Czech.

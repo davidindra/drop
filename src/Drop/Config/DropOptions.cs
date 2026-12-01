@@ -15,6 +15,9 @@ public enum ContentMode
 
 public sealed record OidcSettings(string Issuer, string ClientId, string? ClientSecret, string Scopes);
 
+/// <summary>One local user with a password from the configuration (operation without SSO).</summary>
+public sealed record LocalUser(string UserName, string Password);
+
 /// <summary>The configuration from the <c>DROP_*</c> environment variables.</summary>
 public sealed class DropOptions
 {
@@ -38,6 +41,7 @@ public sealed class DropOptions
     public TimeSpan? DefaultExpiry { get; init; }
     public bool DevAuth { get; init; }
     public OidcSettings? Oidc { get; init; }
+    public LocalUser? Local { get; init; }
     public IReadOnlyList<string> AllowedGroups { get; init; } = [];
     public IReadOnlyList<string> AdminGroups { get; init; } = [];
     public IReadOnlyList<string> AdminUsers { get; init; } = [];
@@ -118,15 +122,34 @@ public sealed class DropOptions
             oidc = new OidcSettings(issuer, clientId, secret, Get(c, "DROP_OIDC_SCOPES") ?? "openid profile email");
         }
 
-        if (devAuth && oidc is not null)
+        LocalUser? local = null;
+        var userName = Get(c, "DROP_USER");
+        var password = ReadSecret(c, "DROP_PASSWORD");
+        if (userName is not null || password is not null)
         {
-            throw new InvalidOperationException("DROP_DEV_AUTH a DROP_OIDC_ISSUER nejdou kombinovat.");
+            if (userName is null || password is null)
+            {
+                throw new InvalidOperationException("Set DROP_USER and DROP_PASSWORD (or DROP_PASSWORD_FILE) together.");
+            }
+
+            if (password.Length < 8)
+            {
+                throw new InvalidOperationException("DROP_PASSWORD must have at least 8 characters.");
+            }
+
+            local = new LocalUser(userName, password);
         }
 
-        if (!devAuth && oidc is null)
+        var modes = (devAuth ? 1 : 0) + (oidc is not null ? 1 : 0) + (local is not null ? 1 : 0);
+        if (modes > 1)
+        {
+            throw new InvalidOperationException("Use only one sign-in method: DROP_OIDC_ISSUER, DROP_USER/DROP_PASSWORD or DROP_DEV_AUTH.");
+        }
+
+        if (modes == 0)
         {
             throw new InvalidOperationException(
-                "No sign-in method is set: set DROP_OIDC_ISSUER (and CLIENT_ID/SECRET), or DROP_DEV_AUTH=true for local development.");
+                "No sign-in method is set: set DROP_OIDC_ISSUER (and CLIENT_ID/SECRET), or DROP_USER and DROP_PASSWORD for one local user, or DROP_DEV_AUTH=true for local development.");
         }
 
         return new DropOptions
@@ -144,6 +167,7 @@ public sealed class DropOptions
                 : ParseDuration(Get(c, "DROP_DEFAULT_EXPIRY")!) ?? throw new InvalidOperationException("DROP_DEFAULT_EXPIRY: the duration is not valid (for example 7d, 24h)."),
             DevAuth = devAuth,
             Oidc = oidc,
+            Local = local,
             AllowedGroups = ParseList(Get(c, "DROP_ALLOWED_GROUPS")),
             AdminGroups = ParseList(Get(c, "DROP_ADMIN_GROUPS")),
             AdminUsers = ParseList(Get(c, "DROP_ADMIN_USERS")),

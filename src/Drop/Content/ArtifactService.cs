@@ -81,7 +81,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         await c.ExecuteAsync("""
             INSERT INTO artifacts (id, slug, owner_id, title, kind, kind_locked, visibility, current_version_id, created_at, updated_at, expires_at)
             VALUES (@artifactId, @slug, @owner, @title, @kind, @locked, @visibility, NULL, @now, @now, @expiresAt)
-            """, new { artifactId, slug, owner = user.Id, title, kind, locked = input.Kind is not null, visibility = input.Visibility ?? Visibility.Users, now, expiresAt }, tx);
+            """, new { artifactId, slug, owner = user.Id, title, kind, locked = input.Kind is not null, visibility = input.Visibility ?? Visibility.Private, now, expiresAt }, tx);
         await InsertVersionAsync(c, tx, artifactId, versionId, 1, entry, upload, user, via, now);
         await tx.CommitAsync();
 
