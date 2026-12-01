@@ -121,6 +121,34 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         return (await store.GetArtifactBySlugAsync(artifact.Slug))!;
     }
 
+    /// <summary>
+    /// Restore an older version: make a new version with the same files. The older versions stay,
+    /// thus a restore can also be undone.
+    /// </summary>
+    public async Task<ArtifactRow> RestoreVersionAsync(CurrentUser user, ArtifactRow artifact, int number)
+    {
+        var old = await store.GetVersionAsync(artifact.Id, number) ?? throw new DropException(404, "The version does not exist.");
+        var now = Clock.Now();
+        await using var c = await store.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        var next = await c.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = @id", new { id = artifact.Id }, tx);
+        var versionId = Ids.New();
+        await c.ExecuteAsync("""
+            INSERT INTO versions (id, artifact_id, number, entry_path, file_count, total_size, created_at, created_by, created_via)
+            VALUES (@versionId, @artifactId, @next, @EntryPath, @FileCount, @TotalSize, @now, @user, 'restore')
+            """, new { versionId, artifactId = artifact.Id, next, old.EntryPath, old.FileCount, old.TotalSize, now, user = user.Id }, tx);
+        await c.ExecuteAsync("""
+            INSERT INTO files (version_id, path, blob_sha256, size, content_type)
+            SELECT @versionId, path, blob_sha256, size, content_type FROM files WHERE version_id = @oldId
+            """, new { versionId, oldId = old.Id }, tx);
+        await c.ExecuteAsync("UPDATE artifacts SET current_version_id = @versionId, updated_at = @now WHERE id = @id",
+            new { versionId, now, id = artifact.Id }, tx);
+        await tx.CommitAsync();
+        await store.AuditAsync(user.Id, "artifact.restore", artifact.Slug, $"v{number} -> v{next}");
+        return (await store.GetArtifactBySlugAsync(artifact.Slug))!;
+    }
+
     private void CommitBlobs(UploadSet upload)
     {
         foreach (var item in upload.Items)

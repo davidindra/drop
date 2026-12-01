@@ -30,10 +30,15 @@ public static class ViewerFiles
         return a is null || !a.IsLive(Clock.Now()) || a.CurrentVersionId is null || !Access.CanView(CurrentUser.From(ctx.User), a) ? null : a;
     }
 
-    private static async Task<IResult> FileAsync(HttpContext ctx, string slug, string path, bool? download, Store store, BlobStore blobs)
+    /// <summary>The version ID: the current version, or an older version from <c>?ver=&lt;number&gt;</c>.</summary>
+    private static async Task<string?> VersionIdAsync(Store store, ArtifactRow a, int? ver) =>
+        ver is { } n ? (await store.GetVersionAsync(a.Id, n))?.Id : a.CurrentVersionId;
+
+    private static async Task<IResult> FileAsync(HttpContext ctx, string slug, string path, string? download, int? ver, Store store, BlobStore blobs)
     {
         var a = await LoadAsync(ctx, store, slug);
-        var file = a is null ? null : await store.GetFileAsync(a.CurrentVersionId!, path);
+        var versionId = a is null ? null : await VersionIdAsync(store, a, ver);
+        var file = versionId is null ? null : await store.GetFileAsync(versionId, path);
         if (file is null)
         {
             return Results.NotFound();
@@ -42,7 +47,9 @@ public static class ViewerFiles
         var h = ctx.Response.Headers;
         h.ContentSecurityPolicy = Csp;
         h.CacheControl = a!.Visibility == Visibility.Public ? "no-cache" : "private, no-cache";
-        var inline = download != true && FileKinds.IsPassive(FileKinds.Of(file.ContentType, file.Path));
+        // ?download, ?download=1 and ?download=true all mean a download (the viewer uses ?download=1)
+        var asDownload = download is not null && download != "0" && !download.Equals("false", StringComparison.OrdinalIgnoreCase);
+        var inline = !asDownload && FileKinds.IsPassive(FileKinds.Of(file.ContentType, file.Path));
         if (!inline)
         {
             h.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileNameStar = Path.GetFileName(file.Path) }.ToString();
@@ -53,10 +60,11 @@ public static class ViewerFiles
     }
 
     /// <summary>A small preview of an image for the gallery. If no preview is necessary, redirect to the original.</summary>
-    private static async Task<IResult> ThumbnailAsync(HttpContext ctx, string slug, string path, Store store, Thumbnails thumbnails)
+    private static async Task<IResult> ThumbnailAsync(HttpContext ctx, string slug, string path, int? ver, Store store, Thumbnails thumbnails)
     {
         var a = await LoadAsync(ctx, store, slug);
-        var file = a is null ? null : await store.GetFileAsync(a.CurrentVersionId!, path);
+        var versionId = a is null ? null : await VersionIdAsync(store, a, ver);
+        var file = versionId is null ? null : await store.GetFileAsync(versionId, path);
         if (file is null || FileKinds.Of(file.ContentType, file.Path) != FileCategory.Image)
         {
             return Results.NotFound();
@@ -65,7 +73,7 @@ public static class ViewerFiles
         var thumb = await thumbnails.GetAsync(file, ctx.RequestAborted);
         if (thumb is null)
         {
-            return Results.Redirect($"/v/{slug}/f/{ContentUrls.EscapePath(file.Path)}");
+            return Results.Redirect($"/v/{slug}/f/{ContentUrls.EscapePath(file.Path)}" + (ver is { } n ? $"?ver={n}" : ""));
         }
 
         ctx.Response.Headers.ContentSecurityPolicy = Csp;
@@ -73,10 +81,11 @@ public static class ViewerFiles
         return Results.File(thumb, "image/webp", entityTag: new EntityTagHeaderValue($"\"{file.BlobSha256}-t\""));
     }
 
-    private static async Task<IResult> ZipAsync(HttpContext ctx, string slug, Store store, BlobStore blobs)
+    private static async Task<IResult> ZipAsync(HttpContext ctx, string slug, int? ver, Store store, BlobStore blobs)
     {
         var a = await LoadAsync(ctx, store, slug);
-        if (a is null)
+        var versionId = a is null ? null : await VersionIdAsync(store, a, ver);
+        if (a is null || versionId is null)
         {
             return Results.NotFound();
         }
@@ -85,7 +94,7 @@ public static class ViewerFiles
         await using (var fs = new FileStream(tmp, FileMode.CreateNew))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
         {
-            foreach (var f in await store.ListFilesAsync(a.CurrentVersionId!))
+            foreach (var f in await store.ListFilesAsync(versionId))
             {
                 // do not compress media and archives again
                 var level = FileKinds.IsPassive(FileKinds.Of(f.ContentType, f.Path)) || f.ContentType.Contains("zip") || f.ContentType == "application/pdf"

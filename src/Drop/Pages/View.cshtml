@@ -42,6 +42,22 @@
         }
     </div>
 </header>
+@if (Model.Version is { } shown)
+{
+    <div class="vversion">
+        @Icons.Get("clock", 16)
+        <span>@T.Format("You see version {0} from", shown.Number) <time datetime="@Clock.Iso(shown.CreatedAt)">@Clock.Iso(shown.CreatedAt)</time>. @T.Format("The current version is {0}.", a.VersionNumber)</span>
+        <a href="/v/@a.Slug">@T["Show the current version"]</a>
+        @if (Model.CanManage)
+        {
+            <form method="post" asp-page="/Artifact" asp-page-handler="Restore" asp-route-slug="@a.Slug" class="inline"
+                  data-confirm="@T.Format("Restore version {0}? It becomes a new version; no version is lost.", shown.Number)">
+                <input type="hidden" name="number" value="@shown.Number">
+                <button class="link">@T["Restore this version"]</button>
+            </form>
+        }
+    </div>
+}
 @if (!Model.FilesMode)
 {
     <iframe class="vframe" src="@Model.FrameUrl" title="@a.Title"

@@ -126,6 +126,13 @@ public sealed class Store(Db db)
         return rows.AsList();
     }
 
+    public async Task<VersionRow?> GetVersionAsync(string artifactId, int number)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleOrDefaultAsync<VersionRow>(
+            "SELECT * FROM versions WHERE artifact_id = @artifactId AND number = @number", new { artifactId, number });
+    }
+
     public async Task<IReadOnlyList<FileRow>> ListFilesAsync(string versionId)
     {
         await using var c = await db.OpenAsync();

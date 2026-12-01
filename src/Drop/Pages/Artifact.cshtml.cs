@@ -51,6 +51,14 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
     }
 
+    public async Task<IActionResult> OnPostRestoreAsync(string slug, int number, [FromServices] ArtifactService service)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await DropApi.LoadManageableAsync(store, slug, me);
+        await service.RestoreVersionAsync(me, a, number);
+        return Redirect($"/a/{slug}?restored={number}");
+    }
+
     public async Task<IActionResult> OnPostDeleteAsync(string slug)
     {
         var me = CurrentUser.Require(HttpContext);

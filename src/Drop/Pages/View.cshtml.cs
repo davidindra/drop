@@ -26,11 +26,16 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
     public bool FilesMode { get; private set; }
     public IReadOnlyList<ViewFile> Files { get; private set; } = [];
     public long TotalSize { get; private set; }
-    public string ZipUrl => $"/v/{A.Slug}/zip";
+    public string ZipUrl => $"/v/{A.Slug}/zip" + VersionQuery;
+
+    /// <summary>An older version that the viewer shows, or null for the current version.</summary>
+    public VersionRow? Version { get; private set; }
+
+    private string VersionQuery => Version is null ? "" : $"?ver={Version.Number}";
 
     private const int TextPreviewBytes = 200 * 1024;
 
-    public async Task<IActionResult> OnGetAsync(string slug, string? p)
+    public async Task<IActionResult> OnGetAsync(string slug, string? p, int? version)
     {
         var a = await store.GetArtifactBySlugAsync(slug);
         if (a is null || !a.IsLive(Clock.Now()) || a.CurrentVersionId is null)
@@ -47,9 +52,26 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         A = a;
         CanManage = Me is not null && Access.CanManage(Me, a);
         ShareUrl = urls.Viewer(a.Slug);
+
+        // An older version: from ?version=<n>, or from a content path /__drop/v/<n>/… (a redirect of a direct navigation).
+        if (version is null && p is not null && p.StartsWith(ContentHandler.VersionPrefix, StringComparison.Ordinal)
+            && int.TryParse(p[ContentHandler.VersionPrefix.Length..].Split('/')[0], out var fromPath))
+        {
+            version = fromPath;
+        }
+
+        if (version is { } number && number != a.VersionNumber)
+        {
+            Version = await store.GetVersionAsync(a.Id, number);
+            if (Version is null)
+            {
+                return NotFound();
+            }
+        }
+
         if (a.Kind == Kind.Files && string.IsNullOrEmpty(p))
         {
-            var files = await store.ListFilesAsync(a.CurrentVersionId);
+            var files = await store.ListFilesAsync(Version?.Id ?? a.CurrentVersionId);
             // only one PDF: the PDF viewer in the iframe is better than a card
             FilesMode = !(files.Count == 1 && FileKinds.Of(files[0].ContentType, files[0].Path) == FileCategory.Pdf);
             if (FilesMode)
@@ -61,13 +83,14 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
             }
         }
 
-        var frame = await frames.BuildAsync(a, Me, p);
+        var frame = await frames.BuildAsync(a, Me, p, Version);
         FrameUrl = frame.Url;
         Sandbox = frame.Sandbox;
 
-        if (a.FileCount == 1 && a.EntryPath is not null)
+        var (count, entry) = Version is null ? (a.FileCount, a.EntryPath) : (Version.FileCount, Version.EntryPath);
+        if (count == 1 && entry is not null)
         {
-            DownloadUrl = $"/v/{a.Slug}/f/{ContentUrls.EscapePath(a.EntryPath)}?download=1";
+            DownloadUrl = $"/v/{a.Slug}/f/{ContentUrls.EscapePath(entry)}?download=1" + (Version is null ? "" : $"&ver={Version.Number}");
         }
 
         return Page();
@@ -75,7 +98,8 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
 
     private ViewFile ToViewFile(string slug, FileRow f)
     {
-        var url = $"/v/{slug}/f/{ContentUrls.EscapePath(f.Path)}";
+        var url = $"/v/{slug}/f/{ContentUrls.EscapePath(f.Path)}" + VersionQuery;
+        var join = VersionQuery.Length > 0 ? "&" : "?";
         var cat = FileKinds.Of(f.ContentType, f.Path);
         string? text = null;
         var truncated = false;
@@ -89,9 +113,9 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         }
 
         var html = text is not null && MarkdownView.IsMarkdown(f.Path) ? MarkdownView.ToHtml(text, slug, f.Path) : null;
-        return new ViewFile(f.Path, f.Size, f.ContentType.Split(';')[0], cat, url, url + "?download=1",
-            urls.Viewer(slug, "/" + ContentUrls.EscapePath(f.Path)), text, truncated, html,
-            $"/v/{slug}/t/{ContentUrls.EscapePath(f.Path)}");
+        return new ViewFile(f.Path, f.Size, f.ContentType.Split(';')[0], cat, url, url + join + "download=1",
+            urls.Viewer(slug, (Version is null ? "/" : $"{ContentHandler.VersionPrefix}{Version.Number}/") + ContentUrls.EscapePath(f.Path)), text, truncated, html,
+            $"/v/{slug}/t/{ContentUrls.EscapePath(f.Path)}" + VersionQuery);
     }
 }
 

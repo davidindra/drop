@@ -67,6 +67,13 @@ public static class DropApi
             return Results.Json(Dto(updated, urls, ctx));
         });
 
+        api.MapPost("/artifacts/{slug}/versions/{number:int}/restore", async (HttpContext ctx, string slug, int number, Store store, ArtifactService svc, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            return Results.Json(Dto(await svc.RestoreVersionAsync(u, a, number), urls, ctx));
+        });
+
         api.MapPatch("/artifacts/{slug}", async (HttpContext ctx, string slug, PatchArtifactRequest body, Store store, ContentUrls urls) =>
         {
             var u = CurrentUser.Require(ctx);

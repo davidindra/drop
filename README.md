@@ -107,6 +107,7 @@ curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: applicati
 | `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search, `?all=true` for admins) |
 | `GET` | `/api/v1/artifacts/{id}` | details, files, versions |
 | `PUT` | `/api/v1/artifacts/{id}` | a new version (the same formats as POST) |
+| `POST` | `/api/v1/artifacts/{id}/versions/{n}/restore` | restore version n as a new version |
 | `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `spa` |
 | `DELETE` | `/api/v1/artifacts/{id}` | delete |
 | `GET` | `/api/v1/me` | the current user |

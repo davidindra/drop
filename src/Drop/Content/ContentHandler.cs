@@ -201,8 +201,38 @@ public sealed class ContentHandler(
             h.CacheControl = "no-cache";
         }
 
-        await ServeAsync(ctx, artifact, m.Rest);
+        // An older version: /__drop/v/<number>/<path>. Relative links in the version stay below this prefix.
+        var rest = m.Rest;
+        VersionRow? version = null;
+        if (rest.StartsWith(VersionPrefix, StringComparison.Ordinal))
+        {
+            var after = rest[VersionPrefix.Length..];
+            var slash = after.IndexOf('/');
+            if (slash < 0)
+            {
+                ctx.Response.StatusCode = 301;
+                h.Location = urls.Root(m.Slug) + VersionPrefix[1..] + after + "/";
+                return;
+            }
+
+            if (!int.TryParse(after[..slash], out var number) || (version = await store.GetVersionAsync(artifact.Id, number)) is null)
+            {
+                await WriteTextAsync(ctx, 404, t["The version does not exist."]);
+                return;
+            }
+
+            rest = after[slash..];
+        }
+
+        await ServeAsync(ctx, artifact, rest, version);
     }
+
+    /// <summary>The path prefix for an older version of an artifact.</summary>
+    public const string VersionPrefix = "/__drop/v/";
+
+    /// <summary>The root URL of a version: the artifact root for the current version, else with the version prefix.</summary>
+    private string VersionRoot(string slug, VersionRow? version) =>
+        urls.Root(slug) + (version is null ? "" : $"{VersionPrefix[1..]}{version.Number}/");
 
     /// <summary>A navigation of the main window (Fetch Metadata). Browsers without these headers and API clients get no redirect.</summary>
     public static bool IsTopLevelNavigation(HttpRequest r) =>
@@ -233,20 +263,23 @@ public sealed class ContentHandler(
         return user is null ? null : CurrentUser.FromRow(user, viaCookie: false);
     }
 
-    private async Task ServeAsync(HttpContext ctx, ArtifactRow a, string rest)
+    private async Task ServeAsync(HttpContext ctx, ArtifactRow a, string rest, VersionRow? version)
     {
-        var versionId = a.CurrentVersionId!;
+        var versionId = version?.Id ?? a.CurrentVersionId!;
+        var entryPath = version is null ? a.EntryPath : version.EntryPath;
+        var fileCount = version?.FileCount ?? a.FileCount;
+        var root = VersionRoot(a.Slug, version);
         var path = rest.TrimStart('/');
 
         if (path.Length == 0)
         {
-            if (a.Kind == Kind.Site && a.EntryPath is not null)
+            if (a.Kind == Kind.Site && entryPath is not null)
             {
-                path = a.EntryPath;
+                path = entryPath;
             }
-            else if (a.EntryPath is not null && a.FileCount == 1)
+            else if (entryPath is not null && fileCount == 1)
             {
-                ctx.Response.Redirect(urls.File(a.Slug, a.EntryPath) + ctx.Request.QueryString);
+                ctx.Response.Redirect(root + ContentUrls.EscapePath(entryPath) + ctx.Request.QueryString);
                 return;
             }
             else
@@ -267,13 +300,13 @@ public sealed class ContentHandler(
             if (!path.EndsWith("index.html", StringComparison.Ordinal) && await store.GetFileAsync(versionId, trimmed + "/index.html") is not null)
             {
                 ctx.Response.StatusCode = 301;
-                ctx.Response.Headers.Location = urls.Root(a.Slug) + ContentUrls.EscapePath(trimmed) + "/";
+                ctx.Response.Headers.Location = root + ContentUrls.EscapePath(trimmed) + "/";
                 return;
             }
 
             // SPA mode: a path without a file extension belongs to the client-side routing; show the entry file.
-            if (a.Spa && a.Kind == Kind.Site && a.EntryPath is not null && !Path.HasExtension(trimmed)
-                && await store.GetFileAsync(versionId, a.EntryPath) is { } entryFile)
+            if (a.Spa && a.Kind == Kind.Site && entryPath is not null && !Path.HasExtension(trimmed)
+                && await store.GetFileAsync(versionId, entryPath) is { } entryFile)
             {
                 await SendFileAsync(ctx, entryFile, 200);
                 return;

@@ -172,7 +172,7 @@ public sealed class DropTests
         var page = await c.GetAsync($"/v/{slug}/f/page.html");
         Assert.Equal("attachment", page.Content.Headers.ContentDisposition!.DispositionType);
         Assert.Contains("sandbox", page.Headers.GetValues("Content-Security-Policy").Single());
-        Assert.Equal("attachment", (await c.GetAsync($"/v/{slug}/f/photo1.png?download=true")).Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal("attachment", (await c.GetAsync($"/v/{slug}/f/photo1.png?download=1")).Content.Headers.ContentDisposition!.DispositionType);
 
         // a zip with all files
         var zipRes = await c.GetAsync($"/v/{slug}/zip");
@@ -346,6 +346,36 @@ public sealed class DropTests
         var slug = a.GetProperty("id").GetString();
         await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", t, JsonContent.Create(new { spa = false }))), HttpStatusCode.OK);
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "users/42/edit")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Older_versions_can_be_shown_and_restored()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("index.html", "one"), ("css/a.css", "a1")))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+        var url = a.GetProperty("contentUrl").GetString()!;
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, $"/api/v1/artifacts/{slug}", t,
+            TestApp.Multipart(("index.html", "two"), ("css/a.css", "a2")))), HttpStatusCode.OK);
+
+        Assert.Equal("two", await c.GetStringAsync(url));
+        Assert.Equal("one", await c.GetStringAsync(url + "__drop/v/1/"));
+        Assert.Equal("a1", await c.GetStringAsync(url + "__drop/v/1/css/a.css")); // relative paths stay in the version
+        Assert.Equal(HttpStatusCode.MovedPermanently, (await c.GetAsync(url + "__drop/v/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "__drop/v/9/")).StatusCode);
+
+        var view = await c.GetStringAsync($"/v/{slug}?version=1");
+        Assert.Contains("class=\"vversion\"", view);
+        Assert.Contains($"src=\"{url}__drop/v/1/\"", view);
+        Assert.Equal("a1", await c.GetStringAsync($"/v/{slug}/f/css/a.css?ver=1&download=1"));
+
+        var restored = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{slug}/versions/1/restore", t)), HttpStatusCode.OK);
+        Assert.Equal(3, restored.GetProperty("version").GetInt32());
+        Assert.Equal("one", await c.GetStringAsync(url));
+        Assert.Equal("two", await c.GetStringAsync(url + "__drop/v/2/"));
     }
 
     [Fact]

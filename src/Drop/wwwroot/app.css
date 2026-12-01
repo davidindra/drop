@@ -288,3 +288,7 @@ body.viewer-files .vbar { position: sticky; top: 0; z-index: 10; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: .35rem .6rem; }
 .markdown th { background: var(--soft); }
 .markdown ul.contains-task-list { list-style: none; padding-left: 1.2rem; }
+
+/* viewer: an older version */
+.vversion { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .45rem .9rem; background: var(--warn-soft); color: var(--text); font-size: .9rem; border-bottom: 1px solid var(--line); }
+.vversion .ic { color: var(--warn); }

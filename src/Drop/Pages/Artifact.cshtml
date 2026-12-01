@@ -13,6 +13,10 @@
 {
     <div class="notice ok">@Icons.Get("check") <span><strong>@T["Uploaded."]</strong> @T["The link is ready. Copy it and send it."]</span></div>
 }
+else if (Request.Query["restored"].ToString() is { Length: > 0 } restored)
+{
+    <div class="notice ok">@Icons.Get("check") <span><strong>@T.Format("Version {0} is restored as a new version.", restored)</strong> @T["The link did not change."]</span></div>
+}
 else if (Request.Query.ContainsKey("updated"))
 {
     <div class="notice ok">@Icons.Get("check") <span><strong>@T["The new version is uploaded."]</strong> @T["The link did not change."]</span></div>
@@ -113,9 +117,21 @@ else if (Request.Query.ContainsKey("updated"))
         <ul class="files">
             @foreach (var v in Model.Versions)
             {
+                var current = v.Id == a.CurrentVersionId;
                 <li>
-                    <span>@T.Format("Version {0}", v.Number)@(v.Id == a.CurrentVersionId ? " " + T["(current)"] : "")</span>
-                    <span class="muted small"><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time> · @T.Plural(v.FileCount, "{0} file", "{0} files") · @T.Size(v.TotalSize) · @(v.CreatedVia == "api" ? T["from the API"] : T["from the web"])</span>
+                    <span>@T.Format("Version {0}", v.Number)@(current ? " " + T["(current)"] : "")</span>
+                    <span class="muted small"><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time> · @T.Plural(v.FileCount, "{0} file", "{0} files") · @T.Size(v.TotalSize) · @(v.CreatedVia switch { "api" => T["from the API"], "restore" => T["restored"], _ => T["from the web"] })</span>
+                    @if (!current)
+                    {
+                        <a href="/v/@a.Slug?version=@v.Number" target="_blank" rel="noopener">@T["Show"]</a>
+                        @if (Model.CanManage)
+                        {
+                            <form method="post" asp-page-handler="Restore" class="inline" data-confirm="@T.Format("Restore version {0}? It becomes a new version; no version is lost.", v.Number)">
+                                <input type="hidden" name="number" value="@v.Number">
+                                <button class="link">@T["Restore"]</button>
+                            </form>
+                        }
+                    }
                 </li>
             }
         </ul>

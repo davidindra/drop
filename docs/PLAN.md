@@ -221,7 +221,8 @@ docs/                PLAN.md, screenshots/
   `set_visibility`, `delete`; registration in Claude Code.
 - ✅ Cleanup: a job each hour removes deleted and expired artifacts after `DROP_PURGE_AFTER` (30 days),
   then the blobs and previews that no file uses, and old temporary files.
-- **Older versions:** show a specified version and restore it.
+- ✅ Older versions: the content of version n is at `…/__drop/v/<n>/…`, the viewer shows it with
+  `/v/<id>?version=<n>`, and a restore makes a new version with the same files.
 - ✅ SPA mode: an unknown path without a file extension shows the entry file (`spa=1`).
 - **Admin overview:** users, number of artifacts, disk usage.
 
