@@ -12,6 +12,10 @@
     <title>@a.Title · drop</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    @if (Model.Files.Any(f => f.Code is not null))
+    {
+        <link rel="stylesheet" href="/highlight.css">
+    }
     <script type="application/json" id="drop-i18n">@Html.Raw(T.ClientJson())</script>
 </head>
 <body class="viewer@(Model.FilesMode ? " viewer-files" : "")">
@@ -151,6 +155,10 @@ else
                         @if (t.Html is not null)
                         {
                             <div class="markdown">@Html.Raw(t.Html)</div>
+                        }
+                        else if (t.Code is not null)
+                        {
+                            <div class="code">@Html.Raw(t.Code)</div>
                         }
                         else
                         {

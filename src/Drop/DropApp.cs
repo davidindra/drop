@@ -133,6 +133,7 @@ public static class DropApp
         app.UseAntiforgery();
 
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous();
+        app.MapGet("/highlight.css", () => Results.Text(CodeHighlight.Css, "text/css")).AllowAnonymous();
         app.MapGet("/auth/grant", GrantAsync).RequireAuthorization();
         app.MapGet("/lang/{code}", (HttpContext ctx, string code, string? r) =>
         {

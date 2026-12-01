@@ -160,6 +160,7 @@ public sealed class DropTests
         Assert.Contains("class=\"gallery\"", html);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "data-lightbox").Count);
         Assert.Contains("&lt;b&gt;hello&lt;/b&gt;", html);          // the text is escaped
+        Assert.Contains("/highlight.css", html);                      // page.html shows as highlighted source code
         Assert.Contains("<audio", html);
         Assert.Contains($"/v/{slug}?p=%2Freport.pdf", html);       // a PDF opens alone in the viewer
         Assert.Contains($"/v/{slug}/zip", html);
@@ -229,6 +230,24 @@ public sealed class DropTests
         var small = await c.GetAsync($"/v/{slug}/t/small.png");
         Assert.Equal(HttpStatusCode.Redirect, small.StatusCode);
         Assert.Equal($"/v/{slug}/f/small.png", small.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task Source_code_gets_syntax_highlighting()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var slug = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("Program.cs", "// <script>\nvar x = \"a\";"), ("notes.txt", "plain")))), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var html = await c.GetStringAsync($"/v/{slug}");
+        Assert.Contains("<link rel=\"stylesheet\" href=\"/highlight.css\">", html);
+        Assert.Contains("class=\"code\"", html);
+        Assert.Contains("&lt;script&gt;", html);
+        Assert.DoesNotContain("// <script>", html);
+        var css = await c.GetAsync("/highlight.css");
+        Assert.Equal("text/css", css.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("prefers-color-scheme: dark", await css.Content.ReadAsStringAsync());
     }
 
     [Fact]

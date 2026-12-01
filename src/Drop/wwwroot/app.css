@@ -302,3 +302,7 @@ table.grid { width: 100%; border-collapse: collapse; }
 table.grid th, table.grid td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
 table.grid th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
 table.grid .r { text-align: right; }
+
+/* source code with syntax highlighting (the colors come from /highlight.css) */
+.textfile .code { border-top: 1px solid var(--line); max-height: 70vh; overflow: auto; }
+.textfile .code > div, .textfile .code pre { margin: 0; padding: .7rem .9rem; font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .86em; white-space: pre; border-radius: 0; }
