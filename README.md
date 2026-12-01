@@ -43,7 +43,7 @@ self-hosted projects (status 2026-12, from their README files).
 | Quotas, URL shortener, webhooks | no | yes | no |
 | Stack | .NET 10, SQLite, files on disk | Node.js, PostgreSQL, disk or S3 | Node.js, SQLite or PostgreSQL, disk or S3/R2 |
 | Deployment | one container | container and PostgreSQL | local, Compose, Kubernetes, Cloudflare, AWS, Google Cloud |
-| License | not set yet | MIT | AGPL-3.0 |
+| License | MIT | MIT | AGPL-3.0 |
 
 Select drop if you want one small container that shares files and full HTML sites with a link, with
 SSO and an MCP server, but without team review. Select Zipline for screenshots and a ShareX
@@ -226,3 +226,7 @@ docker compose start drop
 
 Without `--force`, the restore does not replace an existing database. The restore first extracts
 and examines the archive, thus a bad archive does not change the data.
+
+## License
+
+[MIT](LICENSE)
