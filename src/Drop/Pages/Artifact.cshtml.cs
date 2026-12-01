@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Drop.Pages;
 
-public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
+public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame frames) : PageModel
 {
     public ArtifactRow A { get; private set; } = null!;
     public IReadOnlyList<FileRow> Files { get; private set; } = [];
@@ -15,6 +15,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
     public bool CanManage { get; private set; }
     public string ContentUrl { get; private set; } = "";
     public string ViewerUrl { get; private set; } = "";
+    public FrameInfo? Frame { get; private set; }
     public string? FileUrl { get; private set; }
     public ContentUrls Urls => urls;
 
@@ -34,6 +35,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
         FileUrl = a.FileCount == 1 && a.EntryPath is not null ? urls.File(a.Slug, a.EntryPath) : null;
         Files = a.CurrentVersionId is null ? [] : await store.ListFilesAsync(a.CurrentVersionId);
         Versions = await store.ListVersionsAsync(a.Id);
+        Frame = a.IsLive(Clock.Now()) && a.CurrentVersionId is not null ? await frames.BuildAsync(a, me, null) : null;
         return Page();
     }
 

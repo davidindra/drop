@@ -39,7 +39,7 @@
     </div>
 </header>
 <iframe class="vframe" src="@Model.FrameUrl" title="@a.Title"
-        sandbox="@(Model.Sandbox ? "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation" : null)"
+        sandbox="@(Model.Sandbox ? FrameInfo.SandboxFlags : null)"
         allow="fullscreen; clipboard-write"></iframe>
 <div class="toast" role="status" aria-live="polite" hidden></div>
 <script src="~/app.js" asp-append-version="true"></script>

@@ -438,7 +438,8 @@ public sealed class DropTests
         var slug = (await TestApp.JsonAsync(await c.SendAsync(req), HttpStatusCode.Created)).GetProperty("id").GetString();
         var detail = await c.GetStringAsync($"/a/{slug}");
         Assert.Contains("img/dot.svg", detail);
-        Assert.Contains("Nahradit obsah", detail);
+        Assert.Contains("Nahrát novou verzi", detail);
+        Assert.Contains("<iframe", detail);
     }
 
     [Theory]

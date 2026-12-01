@@ -47,6 +47,23 @@
   // Prohlížeč: celá obrazovka pro iframe s obsahem.
   document.querySelector("[data-fullscreen]")?.addEventListener("click", () => document.querySelector(".vframe")?.requestFullscreen?.());
 
+  // Menu pod ozubeným kolečkem: zavřít kliknutím mimo nebo Esc.
+  for (const m of document.querySelectorAll("details[data-menu]")) {
+    document.addEventListener("click", (e) => { if (m.open && !m.contains(e.target)) m.open = false; });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") m.open = false; });
+  }
+  // Skryté sekce (nahrání nové verze): data-reveal ukáže, data-hide schová.
+  const reveal = (sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.hidden = false;
+    el.closest("details")?.removeAttribute("open");
+    document.querySelectorAll("details[data-menu]").forEach((m) => (m.open = false));
+    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  for (const b of document.querySelectorAll("[data-reveal]")) b.addEventListener("click", () => reveal(b.dataset.reveal));
+  for (const b of document.querySelectorAll("[data-hide]")) b.addEventListener("click", () => { document.querySelector(b.dataset.hide).hidden = true; });
+
   // Přejmenování: tužka za názvem přepne nadpis na formulář.
   const renameForm = document.querySelector("[data-rename-form]");
   if (renameForm) {
@@ -102,6 +119,8 @@
     let files = []; // { file, path }
 
     const setFiles = (list) => {
+      const hidden = form.closest("[data-revealable]");
+      if (hidden && list.length) hidden.hidden = false;
       files = list;
       error.hidden = true;
       render();

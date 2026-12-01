@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Drop.Pages;
 
 /// <summary>Prohlížeč artefaktu: lišta aplikace a obsah v iframu (oficiální sdílený odkaz).</summary>
-public sealed class ViewModel(Store store, ContentUrls urls, ContentAuth auth) : PageModel
+public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames) : PageModel
 {
     public ArtifactRow A { get; private set; } = null!;
     public CurrentUser? Me { get; private set; }
@@ -39,24 +39,9 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentAuth auth) :
         A = a;
         CanManage = Me is not null && Access.CanManage(Me, a);
         ShareUrl = urls.Viewer(a.Slug);
-        var inner = ContentAuth.SafeReturn(p);
-        // Soukromý obsah: grant rovnou v adrese iframu. Přesměrování přes /auth/grant uvnitř iframu
-        // by potřebovalo cookie aplikace, kterou prohlížeč v cross-site rámci nemusí poslat.
-        FrameUrl = a.Visibility != Visibility.Public && Me is not null
-            ? auth.GrantRedirect(a.Slug, Me.Id, inner)
-            : urls.Root(a.Slug) + inner.TrimStart('/');
-        var target = inner.Split('?', 2)[0].TrimStart('/');
-        if (target.Length == 0 && a.EntryPath is not null && (a.Kind == Kind.Site || a.FileCount == 1))
-        {
-            target = a.EntryPath;
-        }
-        else if (target.Length > 0 && target.EndsWith('/'))
-        {
-            target += "index.html";
-        }
-
-        var file = target.Length == 0 ? null : await store.GetFileAsync(a.CurrentVersionId, Uri.UnescapeDataString(target));
-        Sandbox = file is null || ContentTypes.IsActiveDocument(file.ContentType);
+        var frame = await frames.BuildAsync(a, Me, p);
+        FrameUrl = frame.Url;
+        Sandbox = frame.Sandbox;
 
         if (a.FileCount == 1 && a.EntryPath is not null)
         {

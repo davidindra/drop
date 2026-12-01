@@ -6,6 +6,7 @@
     var expired = !a.IsLive(Clock.Now());
     var kindLabel = a.Kind == Kind.Site ? "Web" : a.FileCount == 1 ? "Soubor" : "Soubory";
     var shareUrl = Model.ViewerUrl;
+    string Files(int n) => n == 1 ? "1 soubor" : n < 5 ? $"{n} soubory" : $"{n} souborů";
 }
 <p class="crumbs"><a href="/">← Moje artefakty</a></p>
 
@@ -19,7 +20,7 @@ else if (Request.Query.ContainsKey("updated"))
 }
 @if (expired)
 {
-    <div class="notice warn">@Icons.Get("clock") <span>Artefakt vypršel a odkaz nefunguje. Prodloužit ho jde níže v Platnosti.</span></div>
+    <div class="notice warn">@Icons.Get("clock") <span>Artefakt vypršel a odkaz nefunguje. Prodloužit ho jde v nastavení (ozubené kolečko).</span></div>
 }
 
 <div class="art-head">
@@ -40,9 +41,50 @@ else if (Request.Query.ContainsKey("updated"))
                 <button type="button" class="link" data-rename-cancel>Zrušit</button>
             </form>
         }
-        <p class="muted">@kindLabel · @a.FileCount @(a.FileCount == 1 ? "soubor" : a.FileCount < 5 ? "soubory" : "souborů") · @Format.Size(a.TotalSize ?? 0)
+        <p class="muted">@kindLabel · @Files(a.FileCount ?? 0) · @Format.Size(a.TotalSize ?? 0)
             · nahrál(a) @a.OwnerName <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
             @if (a.VersionNumber > 1) { <text> · verze @a.VersionNumber</text> }</p>
+    </div>
+    <div class="art-actions">
+        <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
+        @if (Model.CanManage)
+        {
+            <details class="menu" data-menu>
+                <summary class="icon-btn" title="Nastavení" aria-label="Nastavení">@Icons.Get("settings", 20)</summary>
+                <div class="menu-panel">
+                    <h3>Kdo to uvidí</h3>
+                    <form method="post" asp-page-handler="Settings">
+                        <partial name="_Visibility" model="new VisibilityPicker(a.Visibility, true)" />
+                        <noscript><button class="primary">Uložit</button></noscript>
+                    </form>
+
+                    <h3>Platnost</h3>
+                    <form method="post" asp-page-handler="Settings" class="expiry">
+                        <span class="muted small">@if (a.ExpiresAt is { } ex)
+                              {
+                                  <text>@(expired ? "Vypršel" : "Vyprší") <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text>
+                              }
+                              else
+                              {
+                                  <text>Natrvalo</text>
+                              }</span>
+                        <select name="expires" aria-label="Změnit platnost" data-autosubmit="1">
+                            <option value="" selected>Změnit…</option>
+                            <option value="never">Natrvalo</option>
+                            <option value="1d">1 den od teď</option>
+                            <option value="7d">7 dní od teď</option>
+                            <option value="30d">30 dní od teď</option>
+                        </select>
+                    </form>
+
+                    <div class="menu-sep"></div>
+                    <button type="button" class="menu-item" data-reveal="#replace">@Icons.Get("upload", 16) Nahrát novou verzi…</button>
+                    <form method="post" asp-page-handler="Delete" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
+                        <button class="menu-item danger">@Icons.Get("trash", 16) Smazat artefakt</button>
+                    </form>
+                </div>
+            </details>
+        }
     </div>
 </div>
 
@@ -53,7 +95,7 @@ else if (Request.Query.ContainsKey("updated"))
         <a class="button" href="@shareUrl" target="_blank" rel="noopener">@Icons.Get("open") Otevřít</a>
         @if (Model.FileUrl is not null)
         {
-            <a class="button" href="@(Model.FileUrl)?download=1">@Icons.Get("download") Stáhnout</a>
+            <a class="button" href="@(Model.FileUrl)?download=1" title="Stáhnout">@Icons.Get("download")</a>
         }
     </div>
     <p class="muted small share-who">@Icons.Get(Icons.ForVisibility(a.Visibility), 14)
@@ -68,42 +110,24 @@ else if (Request.Query.ContainsKey("updated"))
 
 @if (Model.CanManage)
 {
-    <section class="card">
-        <h2>Kdo to uvidí</h2>
-        <form method="post" asp-page-handler="Settings" class="autosave">
-            <partial name="_Visibility" model="new VisibilityPicker(a.Visibility, true)" />
-            <noscript><button class="primary">Uložit</button></noscript>
-        </form>
-
-        <h2>Platnost</h2>
-        <form method="post" asp-page-handler="Settings" class="row">
-            <span>@if (a.ExpiresAt is { } ex)
-                  {
-                      <text>@(expired ? "Vypršel" : "Vyprší") <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time>.</text>
-                  }
-                  else
-                  {
-                      <text>Natrvalo.</text>
-                  }</span>
-            <select name="expires" aria-label="Změnit platnost" data-autosubmit="1">
-                <option value="" selected>Změnit…</option>
-                <option value="never">Natrvalo</option>
-                <option value="1d">1 den od teď</option>
-                <option value="7d">7 dní od teď</option>
-                <option value="30d">30 dní od teď</option>
-            </select>
-        </form>
-
-    </section>
-
-    <section class="card">
-        <h2>Nahradit obsah</h2>
+    <section class="card" id="replace" data-revealable hidden>
+        <div class="card-head">
+            <h2>Nahrát novou verzi</h2>
+            <button type="button" class="icon-btn" data-hide="#replace" aria-label="Zavřít">✕</button>
+        </div>
         <partial name="_Upload" model="@UploadWidget.Version(a.Slug)" />
     </section>
 }
 
-<section class="card">
-    <h2>@(Model.Files.Count == 1 ? "Soubor" : $"Soubory ({Model.Files.Count})")</h2>
+@if (Model.Frame is { } frame)
+{
+    <section class="preview">
+        <iframe src="@frame.Url" title="Náhled: @a.Title" sandbox="@frame.SandboxAttr" allow="fullscreen; clipboard-write" loading="lazy"></iframe>
+    </section>
+}
+
+<details class="card">
+    <summary><h2>@(Model.Files.Count == 1 ? "Soubor (1)" : $"Soubory ({Model.Files.Count})")</h2></summary>
     <ul class="files">
         @foreach (var f in Model.Files)
         {
@@ -114,7 +138,7 @@ else if (Request.Query.ContainsKey("updated"))
             </li>
         }
     </ul>
-</section>
+</details>
 
 @if (Model.Versions.Count > 1)
 {
@@ -130,11 +154,4 @@ else if (Request.Query.ContainsKey("updated"))
             }
         </ul>
     </details>
-}
-
-@if (Model.CanManage)
-{
-    <form method="post" asp-page-handler="Delete" class="danger-zone" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
-        <button class="danger">@Icons.Get("trash", 16) Smazat artefakt</button>
-    </form>
 }
