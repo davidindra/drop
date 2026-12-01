@@ -22,9 +22,17 @@ volat API. Obsah artefaktů se proto servíruje odděleně. Způsob určuje konf
 | **subdomény** (doporučeno) | `DROP_CONTENT_DOMAIN=dropcontent.example.com` | `https://<id>.dropcontent.example.com/` | každý artefakt má vlastní origin; potřeba wildcard DNS a certifikát |
 | **cesty** (výchozí) | nic, nebo `DROP_CONTENT_URL=https://…/c` | `https://drop.example.com/c/<id>/` | jedna doména; HTML a SVG běží v CSP sandboxu (bez `localStorage` a cookies), soukromé artefakty vyžadují HTTPS nebo localhost |
 
+**Prohlížeč:** oficiální odkaz je `<APP_URL>/v/<id>`: lišta (název, autor, viditelnost, kopírovat,
+stáhnout, celá obrazovka, správa) a obsah v iframu (`sandbox` bez `allow-top-navigation`, obsah
+povoluje vložení jen do aplikace přes `frame-ancestors`). Když prohlížeč otevře adresu obsahu
+přímo jako stránku (`Sec-Fetch-Dest: document`), přesměruje se na `/v/<id>?p=<cesta>`. Podzdroje,
+navigace uvnitř iframu a API klienti (curl) se nepřesměrují; `?download=1` soubor stáhne.
+
 Soukromý obsah: obsahová adresa přesměruje na aplikaci (`/auth/grant`), ta ověří přihlášení
 a oprávnění a vrátí krátkodobý podepsaný grant; obsah z něj nastaví cookie platnou jen pro
-daný artefakt. API klient může obsah stáhnout přímo s `Authorization: Bearer`.
+daný artefakt (v prohlížeči `/v/` je grant rovnou v adrese iframu). API klient může obsah
+stáhnout přímo s `Authorization: Bearer`. Odpověď API obsahuje `url` (prohlížeč), `contentUrl`
+(kořen obsahu) a u jednoho souboru `fileUrl`.
 
 ## Konfigurace
 

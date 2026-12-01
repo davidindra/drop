@@ -53,7 +53,7 @@ else
             @foreach (var a in Model.Artifacts)
             {
                 var expired = !a.IsLive(Clock.Now());
-                var url = a.FileCount == 1 && a.EntryPath is not null && a.Kind != Kind.Site ? Urls.File(a.Slug, a.EntryPath) : Urls.Root(a.Slug);
+                var url = Urls.Viewer(a.Slug);
                 <li class="item@(expired ? " dead" : "")">
                     <a class="item-main" href="/a/@a.Slug">
                         <span class="item-ic">@Icons.Get(a.Kind == Kind.Site ? "web" : a.FileCount == 1 ? "file" : "files", 22)</span>

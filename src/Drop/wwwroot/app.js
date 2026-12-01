@@ -44,6 +44,9 @@
     c.addEventListener("change", () => { if (c.value !== "") c.form.requestSubmit(); });
   }
 
+  // Prohlížeč: celá obrazovka pro iframe s obsahem.
+  document.querySelector("[data-fullscreen]")?.addEventListener("click", () => document.querySelector(".vframe")?.requestFullscreen?.());
+
   // Přejmenování: tužka za názvem přepne nadpis na formulář.
   const renameForm = document.querySelector("[data-rename-form]");
   if (renameForm) {

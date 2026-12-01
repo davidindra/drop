@@ -14,6 +14,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
     public IReadOnlyList<VersionRow> Versions { get; private set; } = [];
     public bool CanManage { get; private set; }
     public string ContentUrl { get; private set; } = "";
+    public string ViewerUrl { get; private set; } = "";
     public string? FileUrl { get; private set; }
     public ContentUrls Urls => urls;
 
@@ -29,7 +30,8 @@ public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
         A = a;
         CanManage = Access.CanManage(me, a);
         ContentUrl = urls.Root(a.Slug);
-        FileUrl = a.FileCount == 1 && a.EntryPath is not null && a.Kind != Kind.Site ? urls.File(a.Slug, a.EntryPath) : null;
+        ViewerUrl = urls.Viewer(a.Slug);
+        FileUrl = a.FileCount == 1 && a.EntryPath is not null ? urls.File(a.Slug, a.EntryPath) : null;
         Files = a.CurrentVersionId is null ? [] : await store.ListFilesAsync(a.CurrentVersionId);
         Versions = await store.ListVersionsAsync(a.Id);
         return Page();

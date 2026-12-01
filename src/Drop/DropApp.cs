@@ -64,7 +64,7 @@ public static class DropApp
         services.AddWebEncoders(e => e.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
         ConfigureAuthentication(services, options);
         services.AddAuthorization();
-        services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/").AllowAnonymousToPage("/Index").AllowAnonymousToPage("/Login").AllowAnonymousToPage("/Denied"));
+        services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/").AllowAnonymousToPage("/Index").AllowAnonymousToPage("/View").AllowAnonymousToPage("/Login").AllowAnonymousToPage("/Denied"));
 
         var app = builder.Build();
         app.Services.GetRequiredService<Db>().Migrate(app.Logger);
@@ -91,10 +91,16 @@ public static class DropApp
         {
             var h = ctx.Response.Headers;
             h.XContentTypeOptions = "nosniff";
-            h.XFrameOptions = "DENY";
             h["Referrer-Policy"] = "same-origin";
-            h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self' "
-                + (options.Oidc is null ? "" : new Uri(options.Oidc.Issuer).GetLeftPart(UriPartial.Authority));
+            // /auth/grant běží i uvnitř iframu prohlížeče (přesměrování soukromého obsahu), je to jen 302.
+            if (!ctx.Request.Path.StartsWithSegments("/auth/grant"))
+            {
+                h.XFrameOptions = "DENY";
+                h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+                    + $"frame-src {urls.FrameSource()}; frame-ancestors 'none'; form-action 'self' "
+                    + (options.Oidc is null ? "" : new Uri(options.Oidc.Issuer).GetLeftPart(UriPartial.Authority));
+            }
+
             await next(ctx);
         });
 

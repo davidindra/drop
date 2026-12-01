@@ -1,0 +1,47 @@
+@page "/v/{slug}"
+@model Drop.Pages.ViewModel
+@{
+    Layout = null;
+    var a = Model.A;
+}
+<!doctype html>
+<html lang="cs">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@a.Title · drop</title>
+    <link rel="stylesheet" href="~/app.css" asp-append-version="true">
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+</head>
+<body class="viewer">
+<header class="vbar">
+    <a class="brand" href="/" title="drop"><span class="logo" aria-hidden="true"></span></a>
+    <div class="vbar-title">
+        <strong title="@a.Title">@a.Title</strong>
+        <span class="muted small">@a.OwnerName · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time></span>
+    </div>
+    <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
+    <div class="vbar-actions">
+        <button type="button" class="icon-btn" data-copy-text="@Model.ShareUrl" title="Kopírovat odkaz">@Icons.Get("copy")<span class="lbl-wide">Kopírovat odkaz</span></button>
+        @if (Model.DownloadUrl is not null)
+        {
+            <a class="icon-btn" href="@Model.DownloadUrl" title="Stáhnout">@Icons.Get("download")<span class="lbl-wide">Stáhnout</span></a>
+        }
+        <button type="button" class="icon-btn" data-fullscreen title="Celá obrazovka">@Icons.Get("expand")</button>
+        @if (Model.CanManage)
+        {
+            <a class="icon-btn" href="/a/@a.Slug" title="Spravovat">@Icons.Get("settings")<span class="lbl-wide">Spravovat</span></a>
+        }
+        else if (Model.Me is null)
+        {
+            <a class="icon-btn" href="/login?returnUrl=@Uri.EscapeDataString("/v/" + a.Slug)" title="Přihlásit">Přihlásit</a>
+        }
+    </div>
+</header>
+<iframe class="vframe" src="@Model.FrameUrl" title="@a.Title"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation"
+        allow="fullscreen; clipboard-write" allowfullscreen></iframe>
+<div class="toast" role="status" aria-live="polite" hidden></div>
+<script src="~/app.js" asp-append-version="true"></script>
+</body>
+</html>

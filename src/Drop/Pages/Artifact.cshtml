@@ -5,7 +5,7 @@
     ViewData["Title"] = a.Title;
     var expired = !a.IsLive(Clock.Now());
     var kindLabel = a.Kind == Kind.Site ? "Web" : a.FileCount == 1 ? "Soubor" : "Soubory";
-    var shareUrl = Model.FileUrl ?? Model.ContentUrl;
+    var shareUrl = Model.ViewerUrl;
 }
 <p class="crumbs"><a href="/">← Moje artefakty</a></p>
 
@@ -51,6 +51,10 @@ else if (Request.Query.ContainsKey("updated"))
         <input readonly value="@shareUrl" id="url" aria-label="Odkaz">
         <button type="button" class="primary" data-copy="#url">@Icons.Get("copy") Kopírovat odkaz</button>
         <a class="button" href="@shareUrl" target="_blank" rel="noopener">@Icons.Get("open") Otevřít</a>
+        @if (Model.FileUrl is not null)
+        {
+            <a class="button" href="@(Model.FileUrl)?download=1">@Icons.Get("download") Stáhnout</a>
+        }
     </div>
     <p class="muted small share-who">@Icons.Get(Icons.ForVisibility(a.Visibility), 14)
         @(a.Visibility switch
@@ -59,7 +63,6 @@ else if (Request.Query.ContainsKey("updated"))
             Visibility.Users => "Odkaz funguje pro přihlášené uživatele.",
             _ => "Odkaz funguje jen pro tebe.",
         })
-        @if (Model.FileUrl is not null) { <text>Vede přímo na soubor.</text> }
     </p>
 </section>
 

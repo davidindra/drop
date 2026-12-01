@@ -222,6 +222,8 @@ složka s webem se zobrazí včetně podsouborů, soukromý artefakt bez přihl�
 po přepnutí na veřejný ano, nová verze je na stejné URL, a všechno běží z image z GHCR.
 
 ### Fáze 2 — pohodlí pro agenty a údržba (1–2 dny)
+- ✅ prohlížeč `/v/<id>` s lištou a obsahem v iframu (obdoba claude.ai/artifact/…); přímé
+  otevření adresy obsahu se na něj přesměruje (Fetch Metadata), `?download=1` stáhne
 - **MCP endpoint** `/mcp` (Streamable HTTP, Bearer token): `publish`, `update`, `list`,
   `get`, `set_visibility`, `delete`; registrace do Claude Code
 - příkaz `drop` v devenvu přepsat na tenký wrapper nad API (nahradí ten pro artifact-server)

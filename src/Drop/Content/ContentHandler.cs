@@ -39,19 +39,33 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
         : $"drop-v-{slug}";
 
     /// <summary>
-    /// Režim Path servíruje HTML v CSP sandboxu (opaque origin), jeho podzdroje jsou pro prohlížeč
-    /// cross-site, proto cookie potřebuje SameSite=None (a tím Secure). Bez secure contextu zbývá
-    /// Lax: stránka se načte, podzdroje soukromého artefaktu ne.
+    /// Obsah se zobrazuje v iframu prohlížeče aplikace a v režimu Path navíc v CSP sandboxu
+    /// (opaque origin), takže jeho požadavky můžou být pro prohlížeč cross-site. Cookie proto
+    /// potřebuje SameSite=None (a tím Secure) a Partitioned (CHIPS), aby ji neblokovalo omezení
+    /// cookies třetích stran. Cookie jen čte jeden artefakt, CSRF tu nehrozí. Bez secure contextu
+    /// zbývá Lax: stránka se načte, podzdroje soukromého artefaktu ne.
     /// </summary>
-    private CookieOptions CookieOptions(HttpRequest r, string slug) => new()
+    private CookieOptions CookieOptions(HttpRequest r, string slug)
     {
-        HttpOnly = true,
-        Secure = Secure(r),
-        SameSite = o.ContentMode == ContentMode.Path && Secure(r) ? SameSiteMode.None : SameSiteMode.Lax,
-        Path = urls.RootPath(slug),
-        MaxAge = CookieLifetime,
-        IsEssential = true,
-    };
+        var secure = Secure(r);
+        var c = new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = secure,
+            SameSite = secure ? SameSiteMode.None : SameSiteMode.Lax,
+            Path = urls.RootPath(slug),
+            MaxAge = CookieLifetime,
+            IsEssential = true,
+        };
+        // Partitioned jen u subdomén (iframe jiného originu, případně jiné domény). V režimu Path by
+        // sandboxovaná stránka (opaque origin) padla do jiného oddílu a cookie by se jí neposlala.
+        if (secure && o.ContentMode == ContentMode.Subdomain)
+        {
+            c.Extensions.Add("Partitioned");
+        }
+
+        return c;
+    }
 
     /// <summary>ID uživatele z cookie obsahu, pokud je platná pro tento artefakt.</summary>
     public string? ReadCookie(HttpContext ctx, string slug)
@@ -140,6 +154,18 @@ public sealed class ContentHandler(
             return;
         }
 
+        // Obsah smí být vložený jen do prohlížeče dropu.
+        h.ContentSecurityPolicy = "frame-ancestors " + urls.FrameAncestors();
+
+        // Přímé otevření v prohlížeči (ne v iframu, ne podzdroj, ne curl) → prohlížeč s lištou.
+        var download = ctx.Request.Query.ContainsKey("download");
+        if (!download && IsTopLevelNavigation(ctx.Request))
+        {
+            var inner = m.Rest + ctx.Request.QueryString;
+            ctx.Response.Redirect(urls.Viewer(m.Slug, inner == "/" ? null : inner));
+            return;
+        }
+
         var artifact = await store.GetArtifactBySlugAsync(m.Slug);
         if (artifact is null || !artifact.IsLive(Clock.Now()) || artifact.CurrentVersionId is null)
         {
@@ -178,6 +204,16 @@ public sealed class ContentHandler(
         await ServeAsync(ctx, artifact, m.Rest);
     }
 
+    /// <summary>Navigace hlavního okna (Fetch Metadata). Prohlížeče bez těchto hlaviček a API klienti se nepřesměrují.</summary>
+    public static bool IsTopLevelNavigation(HttpRequest r) =>
+        r.Headers["Sec-Fetch-Dest"] == "document" && r.Headers["Sec-Fetch-Mode"] == "navigate";
+
+    private static void AddCsp(HttpContext ctx, string directive)
+    {
+        var existing = ctx.Response.Headers.ContentSecurityPolicy.ToString();
+        ctx.Response.Headers.ContentSecurityPolicy = string.IsNullOrEmpty(existing) ? directive : directive + "; " + existing;
+    }
+
     private async Task<CurrentUser?> ResolveViewerAsync(HttpContext ctx, string slug)
     {
         var token = TokenService.FromHeader(ctx.Request);
@@ -210,7 +246,7 @@ public sealed class ContentHandler(
             }
             else if (a.EntryPath is not null && a.FileCount == 1)
             {
-                ctx.Response.Redirect(urls.File(a.Slug, a.EntryPath));
+                ctx.Response.Redirect(urls.File(a.Slug, a.EntryPath) + ctx.Request.QueryString);
                 return;
             }
             else
@@ -254,10 +290,10 @@ public sealed class ContentHandler(
         var h = ctx.Response.Headers;
         if (urls.IsPathMode && ContentTypes.IsActiveDocument(file.ContentType))
         {
-            h.ContentSecurityPolicy = Sandbox;
+            AddCsp(ctx, Sandbox);
         }
 
-        if (file.ContentType == "application/octet-stream")
+        if (file.ContentType == "application/octet-stream" || ctx.Request.Query.ContainsKey("download"))
         {
             h.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileNameStar = Path.GetFileName(file.Path) }.ToString();
         }
@@ -279,7 +315,7 @@ public sealed class ContentHandler(
     {
         if (urls.IsPathMode)
         {
-            ctx.Response.Headers.ContentSecurityPolicy = Sandbox;
+            AddCsp(ctx, Sandbox);
         }
 
         var sb = new StringBuilder();

@@ -40,7 +40,7 @@ public sealed class DropTests
         Assert.Equal("site", created.GetProperty("kind").GetString());
         Assert.Equal("users", created.GetProperty("visibility").GetString());
         Assert.Equal("Můj & web", created.GetProperty("title").GetString());
-        Assert.Equal($"https://{slug}.content.test/", created.GetProperty("url").GetString());
+        Assert.Equal($"https://{slug}.content.test/", created.GetProperty("contentUrl").GetString());
 
         // Anonym → přesměrování na grant v aplikaci.
         var anon = await c.GetAsync($"https://{slug}.content.test/style.css");
@@ -52,7 +52,7 @@ public sealed class DropTests
         Assert.Equal(HttpStatusCode.OK, css.StatusCode);
         Assert.Equal("text/css; charset=utf-8", css.Content.Headers.ContentType!.ToString());
         Assert.Equal("nosniff", css.Headers.GetValues("X-Content-Type-Options").Single());
-        Assert.False(css.Headers.Contains("Content-Security-Policy")); // subdomény: bez sandboxu
+        Assert.DoesNotContain("sandbox", css.Headers.GetValues("Content-Security-Policy").Single()); // jen frame-ancestors
 
         // Prohlížeč: přihlášení → grant → cookie na subdoméně → obsah.
         var bob = app.Client();
@@ -64,7 +64,8 @@ public sealed class DropTests
         Assert.Equal($"https://{slug}.content.test/", consume.Headers.Location!.ToString());
         var setCookie = consume.Headers.GetValues("Set-Cookie").Single();
         Assert.StartsWith("__Host-drop-v=", setCookie);
-        Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=none", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("partitioned", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
 
         var page = await bob.GetAsync($"https://{slug}.content.test/");
@@ -75,6 +76,77 @@ public sealed class DropTests
         // Podvržený grant pro jiný artefakt neprojde.
         var forged = await bob.GetAsync($"https://abcdefghij.content.test/__drop/auth?t=x&r=/");
         Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+    }
+
+    [Fact]
+    public async Task Viewer_wraps_content_and_direct_navigation_redirects()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(Site))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+        Assert.Equal($"{TestApp.AppUrl}/v/{slug}", a.GetProperty("url").GetString());
+        var content = a.GetProperty("contentUrl").GetString()!;
+
+        // prohlížeč s iframem, veřejný jde i bez přihlášení
+        var view = await c.GetAsync($"/v/{slug}");
+        Assert.Equal(HttpStatusCode.OK, view.StatusCode);
+        var html = await view.Content.ReadAsStringAsync();
+        Assert.Contains($"<iframe class=\"vframe\" src=\"{content}\"", html);
+        Assert.DoesNotContain("allow-top-navigation", html);
+        Assert.Contains("frame-src 'self' https://*.content.test", view.Headers.GetValues("Content-Security-Policy").Single());
+
+        // přímé otevření obsahu v prohlížeči → prohlížeč, i s cestou uvnitř artefaktu
+        HttpRequestMessage Nav(string url, string dest)
+        {
+            var r = new HttpRequestMessage(HttpMethod.Get, url);
+            r.Headers.Add("Sec-Fetch-Dest", dest);
+            r.Headers.Add("Sec-Fetch-Mode", dest == "document" ? "navigate" : "no-cors");
+            return r;
+        }
+
+        var top = await c.SendAsync(Nav(content, "document"));
+        Assert.Equal(HttpStatusCode.Redirect, top.StatusCode);
+        Assert.Equal($"{TestApp.AppUrl}/v/{slug}", top.Headers.Location!.OriginalString);
+        var deep = await c.SendAsync(Nav(content + "img/dot.svg?x=1", "document"));
+        Assert.Equal($"{TestApp.AppUrl}/v/{slug}?p=%2Fimg%2Fdot.svg%3Fx%3D1", deep.Headers.Location!.OriginalString);
+        var deepView = await (await c.GetAsync(deep.Headers.Location)).Content.ReadAsStringAsync();
+        Assert.Contains($"src=\"{content}img/dot.svg?x=1\"", deepView);
+
+        // v iframu, podzdroje a curl beze změny
+        var inFrame = await c.SendAsync(Nav(content, "iframe"));
+        Assert.Equal(HttpStatusCode.OK, inFrame.StatusCode);
+        Assert.Equal($"frame-ancestors {TestApp.AppUrl}", inFrame.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Nav(content + "style.css", "style"))).StatusCode);
+
+        // stažení: bez přesměrování, jako příloha
+        var dl = await c.SendAsync(Nav(content + "style.css?download=1", "document"));
+        Assert.Equal(HttpStatusCode.OK, dl.StatusCode);
+        Assert.Equal("attachment", dl.Content.Headers.ContentDisposition!.DispositionType);
+
+        // vnitřní cesta nesmí utéct z artefaktu
+        var evil = await (await c.GetAsync($"/v/{slug}?p=%2F%2Fevil.example")).Content.ReadAsStringAsync();
+        Assert.Contains($"src=\"{content}\"", evil);
+    }
+
+    [Fact]
+    public async Task Viewer_requires_login_for_private()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var slug = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=private", t,
+            TestApp.Multipart(("a.txt", "a")))), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var anon = await c.GetAsync($"/v/{slug}");
+        Assert.Equal(HttpStatusCode.Redirect, anon.StatusCode);
+        Assert.StartsWith("/login", anon.Headers.Location!.PathAndQuery);
+
+        var bob = app.Client();
+        await TestApp.LoginAsync(bob, "bob");
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"/v/{slug}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync("/v/neexistuje")).StatusCode);
     }
 
     [Fact]
@@ -125,13 +197,13 @@ public sealed class DropTests
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
             TestApp.Multipart(("index.html", "v1")))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
-        var url = a.GetProperty("url").GetString()!;
+        var url = a.GetProperty("contentUrl").GetString()!;
         Assert.Equal("v1", await (await c.GetAsync(url)).Content.ReadAsStringAsync());
 
         var v2 = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, $"/api/v1/artifacts/{slug}", t,
             TestApp.Multipart(("index.html", "v2"), ("extra.txt", "x")))), HttpStatusCode.OK);
         Assert.Equal(2, v2.GetProperty("version").GetInt32());
-        Assert.Equal(url, v2.GetProperty("url").GetString());
+        Assert.Equal(url, v2.GetProperty("contentUrl").GetString());
         Assert.Equal("public", v2.GetProperty("visibility").GetString());
         Assert.Equal("v2", await (await c.GetAsync(url)).Content.ReadAsStringAsync());
 
@@ -154,7 +226,7 @@ public sealed class DropTests
         var fileUrl = a.GetProperty("fileUrl").GetString()!;
         Assert.EndsWith("/zprava%20Q4.pdf", fileUrl);
 
-        var root = await c.GetAsync(a.GetProperty("url").GetString());
+        var root = await c.GetAsync(a.GetProperty("contentUrl").GetString());
         Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
         Assert.Equal(fileUrl, root.Headers.Location!.OriginalString);
 
@@ -182,7 +254,7 @@ public sealed class DropTests
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t, ok)), HttpStatusCode.Created);
         Assert.Equal("site", a.GetProperty("kind").GetString());
         Assert.Equal(2, a.GetProperty("files").GetInt32());
-        var url = a.GetProperty("url").GetString()!;
+        var url = a.GetProperty("contentUrl").GetString()!;
         Assert.Equal("<p>zip</p>", await (await c.GetAsync(url)).Content.ReadAsStringAsync());
 
         // /a → /a/ když existuje a/index.html? tady ne, ale b.txt ano
@@ -206,7 +278,7 @@ public sealed class DropTests
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&title=Fotky", t,
             TestApp.Multipart(("a.txt", "a"), ("<b>.txt", "b")))), HttpStatusCode.Created);
         Assert.Equal("files", a.GetProperty("kind").GetString());
-        var html = await (await c.GetAsync(a.GetProperty("url").GetString())).Content.ReadAsStringAsync();
+        var html = await (await c.GetAsync(a.GetProperty("contentUrl").GetString())).Content.ReadAsStringAsync();
         Assert.Contains("Fotky", html);
         Assert.Contains("&lt;b&gt;.txt", html);
         Assert.DoesNotContain("<b>.txt", html);
@@ -220,7 +292,7 @@ public sealed class DropTests
         var c = app.Client();
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
-        Assert.Equal($"{TestApp.AppUrl}/c/{slug}/", a.GetProperty("url").GetString());
+        Assert.Equal($"{TestApp.AppUrl}/c/{slug}/", a.GetProperty("contentUrl").GetString());
 
         var noSlash = await c.GetAsync($"/c/{slug}");
         Assert.Equal(HttpStatusCode.MovedPermanently, noSlash.StatusCode);
@@ -241,19 +313,19 @@ public sealed class DropTests
 
         var page = await bob.GetAsync($"/c/{slug}/");
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.StartsWith("sandbox allow-scripts", page.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Contains("sandbox allow-scripts", page.Headers.GetValues("Content-Security-Policy").Single());
         var css = await bob.GetAsync($"/c/{slug}/style.css");
         Assert.Equal(HttpStatusCode.OK, css.StatusCode);
-        Assert.False(css.Headers.Contains("Content-Security-Policy"));
+        Assert.DoesNotContain("sandbox", css.Headers.GetValues("Content-Security-Policy").Single()); // jen frame-ancestors
         var svg = await bob.GetAsync($"/c/{slug}/img/dot.svg");
-        Assert.StartsWith("sandbox", svg.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Contains("sandbox allow-scripts", svg.Headers.GetValues("Content-Security-Policy").Single());
 
         // aplikace dál funguje vedle
         Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync("/")).StatusCode);
 
         // přístup přes jiné jméno serveru: odkazy i přesměrování zůstanou na tomtéž hostu
         var other = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"https://jiny-stroj:8443/api/v1/artifacts/{slug}", t)), HttpStatusCode.OK);
-        Assert.Equal($"https://jiny-stroj:8443/c/{slug}/", other.GetProperty("artifact").GetProperty("url").GetString());
+        Assert.Equal($"https://jiny-stroj:8443/c/{slug}/", other.GetProperty("artifact").GetProperty("contentUrl").GetString());
         Assert.Equal($"https://jiny-stroj:8443/a/{slug}", other.GetProperty("artifact").GetProperty("manageUrl").GetString());
         var anonOther = await c.GetAsync($"https://jiny-stroj:8443/c/{slug}/");
         Assert.StartsWith("https://jiny-stroj:8443/auth/grant?", anonOther.Headers.Location!.OriginalString);
@@ -269,7 +341,7 @@ public sealed class DropTests
         c.BaseAddress = new Uri("http://david-homelab:32089");
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(Site))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
-        Assert.Equal($"http://david-homelab:32089/c/{slug}/", a.GetProperty("url").GetString());
+        Assert.Equal($"http://david-homelab:32089/c/{slug}/", a.GetProperty("contentUrl").GetString());
 
         await TestApp.LoginAsync(c, "eva");
         var g = await c.GetAsync($"/auth/grant?slug={slug}&r=%2F");
@@ -336,7 +408,7 @@ public sealed class DropTests
             await cmd.ExecuteNonQueryAsync();
         }
 
-        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(a.GetProperty("url").GetString())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(a.GetProperty("contentUrl").GetString())).StatusCode);
     }
 
     [Fact]

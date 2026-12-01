@@ -34,6 +34,21 @@ public sealed partial class ContentUrls(DropOptions o, IHttpContextAccessor http
         ? $"{o.ContentBaseUrl.Scheme}://{slug}.{o.ContentDomain}{Port(o.ContentBaseUrl)}/"
         : $"{RequestOrigin() ?? o.ContentBaseUrl.GetLeftPart(UriPartial.Authority)}{_basePath}/{slug}/";
 
+    /// <summary>Prohlížeč artefaktu v aplikaci (oficiální odkaz); <paramref name="inner"/> = cesta uvnitř artefaktu.</summary>
+    public string Viewer(string slug, string? inner = null) =>
+        $"{AppOrigin()}/v/{slug}" + (string.IsNullOrEmpty(inner) || inner == "/" ? "" : "?p=" + Uri.EscapeDataString(inner));
+
+    /// <summary>Kdo smí obsah vložit do iframu (CSP frame-ancestors): prohlížeč aplikace.</summary>
+    public string FrameAncestors() => _sharesAppHost ? "'self'" : o.AppOrigin;
+
+    /// <summary>
+    /// Odkud smí prohlížeč aplikace načíst iframe (CSP frame-src). Vždy i 'self': soukromý obsah
+    /// se v iframu přesměruje přes /auth/grant v aplikaci.
+    /// </summary>
+    public string FrameSource() => o.ContentMode == ContentMode.Subdomain
+        ? $"'self' {o.ContentBaseUrl.Scheme}://*.{o.ContentDomain}{Port(o.ContentBaseUrl)}"
+        : _sharesAppHost ? "'self'" : "'self' " + o.ContentBaseUrl.GetLeftPart(UriPartial.Authority);
+
     /// <summary>Cesta kořene artefaktu na jeho hostu (pro Path cookies).</summary>
     public string RootPath(string slug) => o.ContentMode == ContentMode.Subdomain ? "/" : $"{_basePath}/{slug}/";
 
