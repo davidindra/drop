@@ -141,7 +141,7 @@ public sealed class Store(Db db)
             "SELECT * FROM files WHERE version_id = @versionId AND path = @path", new { versionId, path });
     }
 
-    public async Task UpdateArtifactAsync(string id, string? title, string? visibility, long? expiresAt, bool clearExpiry)
+    public async Task UpdateArtifactAsync(string id, string? title, string? visibility, long? expiresAt, bool clearExpiry, bool? spa = null)
     {
         await using var c = await db.OpenAsync();
         await c.ExecuteAsync("""
@@ -149,9 +149,10 @@ public sealed class Store(Db db)
                 title = COALESCE(@title, title),
                 visibility = COALESCE(@visibility, visibility),
                 expires_at = CASE WHEN @clearExpiry THEN NULL ELSE COALESCE(@expiresAt, expires_at) END,
+                spa = COALESCE(@spa, spa),
                 updated_at = @now
             WHERE id = @id
-            """, new { id, title, visibility, expiresAt, clearExpiry, now = Clock.Now() });
+            """, new { id, title, visibility, expiresAt, clearExpiry, spa, now = Clock.Now() });
     }
 
     public async Task UpdateEntryAsync(string versionId, string entry)

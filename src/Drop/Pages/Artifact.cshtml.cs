@@ -39,12 +39,14 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSettingsAsync(string slug, string? title, string? visibility, string? expires, string? returnTo)
+    public async Task<IActionResult> OnPostSettingsAsync(string slug, string? title, string? visibility, string? expires, string? spa, string? spaSet, string? returnTo)
     {
         var me = CurrentUser.Require(HttpContext);
         var a = await DropApi.LoadManageableAsync(store, slug, me);
         await DropApi.ApplyPatchAsync(store, me, a,
-            new PatchArtifactRequest(title, visibility, null, null, string.IsNullOrEmpty(expires) ? null : expires));
+            new PatchArtifactRequest(title, visibility, null, null, string.IsNullOrEmpty(expires) ? null : expires,
+            // an unchecked checkbox sends nothing, thus spaSet tells that this form sets the SPA mode
+            spaSet is null ? null : spa == "1"));
         // from the viewer /v/ back to the viewer (only the local path of this artifact)
         return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
     }

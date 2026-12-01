@@ -330,6 +330,24 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Spa_mode_shows_the_entry_for_unknown_paths()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&routing=spa", t,
+            TestApp.Multipart(("index.html", "app"), ("main.js", "js")))), HttpStatusCode.Created);
+        Assert.True(a.GetProperty("spa").GetBoolean());
+        var url = a.GetProperty("contentUrl").GetString()!;
+        Assert.Equal("app", await (await c.GetAsync(url + "users/42/edit")).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "missing.js")).StatusCode); // a file with an extension is not routed
+
+        var slug = a.GetProperty("id").GetString();
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", t, JsonContent.Create(new { spa = false }))), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "users/42/edit")).StatusCode);
+    }
+
+    [Fact]
     public async Task Quick_put_single_file_with_range()
     {
         await using var app = await TestApp.StartAsync();

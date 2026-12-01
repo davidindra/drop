@@ -106,14 +106,15 @@ curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: applicati
 | `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search, `?all=true` for admins) |
 | `GET` | `/api/v1/artifacts/{id}` | details, files, versions |
 | `PUT` | `/api/v1/artifacts/{id}` | a new version (the same formats as POST) |
-| `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires` |
+| `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `spa` |
 | `DELETE` | `/api/v1/artifacts/{id}` | delete |
 | `GET` | `/api/v1/me` | the current user |
 | `GET`/`POST`/`DELETE` | `/api/v1/tokens` | token management (web user interface only, not with a token) |
 
 Upload options (query or form fields): `title`, `visibility` (`private`/`users`/`public`),
 `kind` (`site`/`files`/`auto`), `entry` (the entry file), `expires` (`24h`, `7d`, `never`),
-`unpack=1` (unpack an uploaded .zip/.tar.gz in a multipart request).
+`unpack=1` (unpack an uploaded .zip/.tar.gz in a multipart request), `spa=1` (SPA mode: an unknown path
+without a file extension shows the entry file, for client-side routing).
 
 drop finds the kind automatically: `index.html` in the root, or one HTML file only, is a site.
 All other uploads are files. A common root folder (`dist/…`) is removed from the paths. The

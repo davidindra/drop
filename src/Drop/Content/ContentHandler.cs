@@ -271,6 +271,14 @@ public sealed class ContentHandler(
                 return;
             }
 
+            // SPA mode: a path without a file extension belongs to the client-side routing; show the entry file.
+            if (a.Spa && a.Kind == Kind.Site && a.EntryPath is not null && !Path.HasExtension(trimmed)
+                && await store.GetFileAsync(versionId, a.EntryPath) is { } entryFile)
+            {
+                await SendFileAsync(ctx, entryFile, 200);
+                return;
+            }
+
             var notFound = a.Kind == Kind.Site ? await store.GetFileAsync(versionId, "404.html") : null;
             if (notFound is not null)
             {

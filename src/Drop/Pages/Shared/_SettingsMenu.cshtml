@@ -35,6 +35,19 @@
             </select>
         </form>
 
+        @if (a.Kind == Kind.Site)
+        {
+            <h3>@T["Routing"]</h3>
+            <form method="post" asp-page="/Artifact" asp-page-handler="Settings" asp-route-slug="@a.Slug">
+                <input type="hidden" name="returnTo" value="@back">
+                <input type="hidden" name="spaSet" value="1">
+                <label class="check" title="@T["Use this for applications with client-side routing (React, Vue…)."]">
+                    <input type="checkbox" name="spa" value="1" checked="@a.Spa" data-autosubmit="1">
+                    @T["SPA mode: unknown paths show the start page"]
+                </label>
+            </form>
+        }
+
         <div class="menu-sep"></div>
         @if (Model.InViewer)
         {

@@ -72,6 +72,7 @@ public sealed class ArtifactRow
     public string Title { get; set; } = "";
     public string Kind { get; set; } = "";
     public bool KindLocked { get; set; }
+    public bool Spa { get; set; }
     public string Visibility { get; set; } = "";
     public string? CurrentVersionId { get; set; }
     public long CreatedAt { get; set; }

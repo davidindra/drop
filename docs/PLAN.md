@@ -221,7 +221,7 @@ docs/                PLAN.md, screenshots/
   `set_visibility`, `delete`; registration in Claude Code.
 - **Cleanup:** remove expired and deleted artifacts after a period, and the blobs that no file uses.
 - **Older versions:** show a specified version and restore it.
-- **SPA mode:** a fallback to `index.html` for unknown paths.
+- ✅ SPA mode: an unknown path without a file extension shows the entry file (`spa=1`).
 - **Admin overview:** users, number of artifacts, disk usage.
 
 ### Phase 3: optional
