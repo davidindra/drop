@@ -1,0 +1,55 @@
+using Drop.Api;
+using Drop.Auth;
+using Drop.Content;
+using Drop.Data;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace Drop.Pages;
+
+public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
+{
+    public ArtifactRow A { get; private set; } = null!;
+    public IReadOnlyList<FileRow> Files { get; private set; } = [];
+    public IReadOnlyList<VersionRow> Versions { get; private set; } = [];
+    public bool CanManage { get; private set; }
+    public string ContentUrl { get; private set; } = "";
+    public string? FileUrl { get; private set; }
+    public ContentUrls Urls => urls;
+
+    public async Task<IActionResult> OnGetAsync(string slug)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await store.GetArtifactBySlugAsync(slug);
+        if (a is null || !Access.CanView(me, a))
+        {
+            return NotFound();
+        }
+
+        A = a;
+        CanManage = Access.CanManage(me, a);
+        ContentUrl = urls.Root(a.Slug);
+        FileUrl = a.FileCount == 1 && a.EntryPath is not null ? urls.File(a.Slug, a.EntryPath) : null;
+        Files = a.CurrentVersionId is null ? [] : await store.ListFilesAsync(a.CurrentVersionId);
+        Versions = await store.ListVersionsAsync(a.Id);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSettingsAsync(string slug, string? title, string? visibility, string? expires)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await DropApi.LoadManageableAsync(store, slug, me);
+        await DropApi.ApplyPatchAsync(store, me, a,
+            new PatchArtifactRequest(title, visibility, null, null, string.IsNullOrEmpty(expires) ? null : expires));
+        return Redirect($"/a/{slug}");
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(string slug)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await DropApi.LoadManageableAsync(store, slug, me);
+        await store.SoftDeleteArtifactAsync(a.Id);
+        await store.AuditAsync(me.Id, "artifact.delete", a.Slug);
+        return Redirect("/");
+    }
+}

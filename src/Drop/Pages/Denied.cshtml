@@ -1,0 +1,10 @@
+@page "/denied"
+@{
+    ViewData["Title"] = "Přístup odepřen";
+    var reason = Request.Query["reason"].ToString();
+}
+<section class="narrow">
+    <h1>Přístup odepřen</h1>
+    <p>@(string.IsNullOrEmpty(reason) ? "K této stránce nemáš přístup." : reason)</p>
+    <p><a href="/">Zpět na úvod</a></p>
+</section>

@@ -1,0 +1,29 @@
+@page "/login"
+@model Drop.Pages.LoginModel
+@{
+    ViewData["Title"] = "Přihlášení";
+}
+<section class="narrow">
+    <h1>Přihlášení (vývoj)</h1>
+    <p class="muted">Server běží s <code>DROP_DEV_AUTH=true</code>: vyber, za koho se přihlásíš. Nic se neověřuje, jen pro lokální vývoj.</p>
+    @if (Model.Users.Count > 0)
+    {
+        <div class="userpick">
+            @foreach (var u in Model.Users)
+            {
+                <form method="post" class="inline">
+                    <input type="hidden" name="userId" value="@u.Id">
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+                    <button>@u.DisplayName@(u.IsAdmin ? " ★" : "")</button>
+                </form>
+            }
+        </div>
+    }
+    <form method="post" class="card">
+        <label class="lbl" for="name">Nový uživatel</label>
+        <input id="name" name="name" placeholder="jméno, např. alice" maxlength="60" required>
+        <label class="check"><input type="checkbox" name="admin" value="true"> správce</label>
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+        <button class="primary">Přihlásit</button>
+    </form>
+</section>

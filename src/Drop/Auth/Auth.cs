@@ -1,0 +1,169 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using Drop.Data;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
+
+namespace Drop.Auth;
+
+public static class Schemes
+{
+    public const string Smart = "smart";
+    public const string Cookie = "cookie";
+    public const string Token = "token";
+    public const string Oidc = "oidc";
+}
+
+public static class DropClaims
+{
+    public const string UserId = "uid";
+    public const string Name = "name";
+    public const string Admin = "admin";
+
+    public static ClaimsPrincipal Principal(UserRow user, string authenticationType)
+    {
+        var claims = new List<Claim>
+        {
+            new(UserId, user.Id),
+            new(Name, user.DisplayName),
+        };
+        if (user.IsAdmin)
+        {
+            claims.Add(new Claim(Admin, "1"));
+        }
+
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType, Name, "role"));
+    }
+}
+
+/// <summary>Přihlášený uživatel aktuálního požadavku.</summary>
+public sealed record CurrentUser(string Id, string Name, bool IsAdmin, bool ViaCookie)
+{
+    public static CurrentUser? From(ClaimsPrincipal principal)
+    {
+        if (principal.Identity is not { IsAuthenticated: true } identity)
+        {
+            return null;
+        }
+
+        var id = principal.FindFirstValue(DropClaims.UserId);
+        if (id is null)
+        {
+            return null;
+        }
+
+        return new CurrentUser(
+            id,
+            principal.FindFirstValue(DropClaims.Name) ?? id,
+            principal.HasClaim(DropClaims.Admin, "1"),
+            identity.AuthenticationType == Schemes.Cookie);
+    }
+
+    public static CurrentUser FromRow(UserRow u, bool viaCookie) => new(u.Id, u.DisplayName, u.IsAdmin, viaCookie);
+
+    public static CurrentUser Require(HttpContext ctx) =>
+        From(ctx.User) ?? throw new Storage.DropException(401, "Nepřihlášen.");
+}
+
+public static class Access
+{
+    public static bool CanView(CurrentUser? user, ArtifactRow a) => a.Visibility switch
+    {
+        Visibility.Public => true,
+        Visibility.Users => user is not null,
+        _ => user is not null && (user.Id == a.OwnerId || user.IsAdmin),
+    };
+
+    public static bool CanManage(CurrentUser user, ArtifactRow a) => user.Id == a.OwnerId || user.IsAdmin;
+}
+
+/// <summary>Osobní API tokeny <c>drop_…</c>; v databázi je jen jejich SHA-256.</summary>
+public sealed class TokenService(Store store)
+{
+    private const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    public const string Prefix = "drop_";
+
+    public async Task<(TokenRow Row, string Plain)> CreateAsync(string userId, string name, long? expiresAt)
+    {
+        var sb = new StringBuilder(Prefix);
+        for (var i = 0; i < 43; i++)
+        {
+            sb.Append(Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)]);
+        }
+
+        var plain = sb.ToString();
+        var row = new TokenRow
+        {
+            Id = Ids.New(),
+            UserId = userId,
+            Name = name,
+            TokenHash = Hash(plain),
+            Prefix = plain[..(Prefix.Length + 6)],
+            CreatedAt = Clock.Now(),
+            ExpiresAt = expiresAt,
+        };
+        await store.InsertTokenAsync(row);
+        await store.AuditAsync(userId, "token.create", row.Id, name);
+        return (row, plain);
+    }
+
+    public async Task<UserRow?> ValidateAsync(string plain)
+    {
+        if (!plain.StartsWith(Prefix, StringComparison.Ordinal) || plain.Length > 200)
+        {
+            return null;
+        }
+
+        var found = await store.FindTokenAsync(Hash(plain));
+        if (found is not { } f || f.Token.RevokedAt is not null || (f.Token.ExpiresAt is { } e && e <= Clock.Now()))
+        {
+            return null;
+        }
+
+        await store.TouchTokenAsync(f.Token.Id);
+        return f.User;
+    }
+
+    /// <summary>Token z hlavičky <c>Authorization: Bearer …</c>, nebo null.</summary>
+    public static string? FromHeader(HttpRequest request)
+    {
+        var h = request.Headers.Authorization.ToString();
+        return h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : null;
+    }
+
+    private static string Hash(string plain) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(plain)));
+}
+
+public sealed class TokenAuthHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, TokenService tokens)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var plain = TokenService.FromHeader(Request);
+        if (plain is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var user = await tokens.ValidateAsync(plain);
+        return user is null
+            ? AuthenticateResult.Fail("Neplatný nebo zneplatněný token.")
+            : AuthenticateResult.Success(new AuthenticationTicket(DropClaims.Principal(user, Schemes.Token), Schemes.Token));
+    }
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = 401;
+        Response.Headers.WWWAuthenticate = "Bearer realm=\"drop\"";
+        await Response.WriteAsJsonAsync(new { error = "Je potřeba přihlášení nebo API token (Authorization: Bearer drop_…)." });
+    }
+
+    protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = 403;
+        await Response.WriteAsJsonAsync(new { error = "Nemáš oprávnění." });
+    }
+}

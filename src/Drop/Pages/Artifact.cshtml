@@ -1,0 +1,109 @@
+@page "/a/{slug}"
+@model Drop.Pages.ArtifactModel
+@{
+    var a = Model.A;
+    ViewData["Title"] = a.Title;
+    var expired = !a.IsLive(Clock.Now());
+}
+<p class="crumbs"><a href="/">← Artefakty</a></p>
+<div class="art-head">
+    <div>
+        <h1>@a.Title</h1>
+        <p class="muted">
+            @(a.Kind == Kind.Site ? "Web" : "Soubory") · verze @a.VersionNumber · @a.FileCount souborů · @Format.Size(a.TotalSize ?? 0)
+            · autor @a.OwnerName · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
+        </p>
+    </div>
+    <a class="button primary" href="@Model.ContentUrl" target="_blank" rel="noopener">Otevřít ↗</a>
+</div>
+
+@if (expired)
+{
+    <p class="error">Artefakt vypršel a není dostupný.</p>
+}
+
+<div class="card">
+    <label class="lbl">Odkaz</label>
+    <div class="copyrow">
+        <input readonly value="@Model.ContentUrl" id="url">
+        <button type="button" data-copy="#url">Kopírovat</button>
+    </div>
+    @if (Model.FileUrl is not null)
+    {
+        <label class="lbl">Přímý odkaz na soubor</label>
+        <div class="copyrow">
+            <input readonly value="@Model.FileUrl" id="fileurl">
+            <button type="button" data-copy="#fileurl">Kopírovat</button>
+        </div>
+    }
+    <p class="muted small">Vidí: <span class="vis vis-@a.Visibility">@Visibility.Label(a.Visibility)</span>
+        @if (a.ExpiresAt is not null) { <text> · vyprší <time datetime="@Clock.Iso(a.ExpiresAt.Value)">@Clock.Iso(a.ExpiresAt.Value)</time></text> }</p>
+</div>
+
+@if (Model.CanManage)
+{
+    <div class="card grid2">
+        <form method="post" asp-page-handler="Settings">
+            <label class="lbl" for="title">Název</label>
+            <input id="title" name="title" value="@a.Title" maxlength="200" required>
+            <label class="lbl" for="visibility">Kdo to uvidí</label>
+            <select id="visibility" name="visibility">
+                <option value="private" selected="@(a.Visibility == Visibility.Private)">Jen já</option>
+                <option value="users" selected="@(a.Visibility == Visibility.Users)">Přihlášení uživatelé</option>
+                <option value="public" selected="@(a.Visibility == Visibility.Public)">Veřejně (kdokoli s odkazem)</option>
+            </select>
+            <label class="lbl" for="expires">Platnost</label>
+            <select id="expires" name="expires">
+                <option value="">ponechat</option>
+                <option value="never">bez expirace</option>
+                <option value="1d">1 den od teď</option>
+                <option value="7d">7 dní od teď</option>
+                <option value="30d">30 dní od teď</option>
+            </select>
+            <button class="primary">Uložit</button>
+        </form>
+        <div>
+            <label class="lbl">Nová verze (odkaz zůstane stejný)</label>
+            <partial name="_Upload" model="@UploadWidget.Version(a.Slug)" />
+        </div>
+    </div>
+}
+
+<h2>Soubory</h2>
+<table class="list">
+    <thead><tr><th>Cesta</th><th>Typ</th><th class="r">Velikost</th></tr></thead>
+    <tbody>
+    @foreach (var f in Model.Files)
+    {
+        <tr>
+            <td><a href="@Model.Urls.File(a.Slug, f.Path)" target="_blank" rel="noopener">@f.Path</a>@if (f.Path == a.EntryPath) { <span class="badge">vstup</span> }</td>
+            <td class="muted small">@f.ContentType.Split(';')[0]</td>
+            <td class="r">@Format.Size(f.Size)</td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<h2>Verze</h2>
+<table class="list">
+    <thead><tr><th>#</th><th>Nahráno</th><th>Odkud</th><th class="r">Souborů</th><th class="r">Velikost</th></tr></thead>
+    <tbody>
+    @foreach (var v in Model.Versions)
+    {
+        <tr class="@(v.Id == a.CurrentVersionId ? "current" : "")">
+            <td>@v.Number</td>
+            <td><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time></td>
+            <td>@v.CreatedVia</td>
+            <td class="r">@v.FileCount</td>
+            <td class="r">@Format.Size(v.TotalSize)</td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+@if (Model.CanManage)
+{
+    <form method="post" asp-page-handler="Delete" class="danger" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
+        <button class="danger">Smazat artefakt</button>
+    </form>
+}

@@ -1,0 +1,62 @@
+@page "/tokens"
+@model Drop.Pages.TokensModel
+@inject Drop.Config.DropOptions Options
+@{
+    ViewData["Title"] = "API tokeny";
+}
+<h1>API tokeny</h1>
+<p class="muted">Token slouží k nahrávání a správě artefaktů z programů a skriptů. Má stejná práva jako ty. Tokeny jde spravovat jen tady z webu.</p>
+
+@if (Model.NewToken is not null)
+{
+    <div class="card ok">
+        <p><strong>Nový token „@Model.NewTokenName“</strong>. Zkopíruj si ho, znovu ho už neuvidíš.</p>
+        <div class="copyrow">
+            <input readonly value="@Model.NewToken" id="newtoken">
+            <button type="button" data-copy="#newtoken">Kopírovat</button>
+        </div>
+        <p class="muted small">Použití:</p>
+        <pre>curl -T soubor.pdf -H "Authorization: Bearer @Model.NewToken" @Options.AppOrigin/api/v1/put/soubor.pdf</pre>
+    </div>
+}
+
+<form method="post" asp-page-handler="Create" class="card row">
+    <input name="name" placeholder="Název, např. notebook nebo CI" maxlength="100" required>
+    <select name="expires">
+        <option value="never">bez expirace</option>
+        <option value="30d">30 dní</option>
+        <option value="90d" selected>90 dní</option>
+        <option value="52w">1 rok</option>
+    </select>
+    <button class="primary">Vytvořit token</button>
+</form>
+
+@if (Model.Tokens.Count > 0)
+{
+    <table class="list">
+        <thead><tr><th>Název</th><th>Token</th><th>Vytvořen</th><th>Naposledy použit</th><th>Vyprší</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var t in Model.Tokens)
+        {
+            var dead = t.RevokedAt is not null || (t.ExpiresAt is { } e && e <= Clock.Now());
+            <tr class="@(dead ? "dead" : "")">
+                <td>@t.Name</td>
+                <td><code>@t.Prefix…</code></td>
+                <td><time datetime="@Clock.Iso(t.CreatedAt)">@Clock.Iso(t.CreatedAt)</time></td>
+                <td>@if (t.LastUsedAt is { } lu) { <time datetime="@Clock.Iso(lu)">@Clock.Iso(lu)</time> } else { <span class="muted">nikdy</span> }</td>
+                <td>@if (t.ExpiresAt is { } ex) { <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time> } else { <span class="muted">—</span> }</td>
+                <td class="r">
+                    @if (t.RevokedAt is not null) { <span class="muted">zneplatněn</span> }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Revoke" class="inline" data-confirm="Zneplatnit token „@t.Name“?">
+                            <input type="hidden" name="id" value="@t.Id">
+                            <button class="link danger">Zneplatnit</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

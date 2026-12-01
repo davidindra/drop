@@ -1,0 +1,39 @@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject Drop.Config.DropOptions Options
+@{
+    var me = CurrentUser.From(User);
+    var csrf = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+}
+<!doctype html>
+<html lang="cs">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="drop-csrf" content="@csrf">
+    <title>@(ViewData["Title"] is string t ? t + " · drop" : "drop")</title>
+    <link rel="stylesheet" href="~/app.css" asp-append-version="true">
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>drop</a>
+    @if (me is not null)
+    {
+        <nav>
+            <a href="/">Artefakty</a>
+            <a href="/tokens">API tokeny</a>
+            <span class="who" title="@(me.IsAdmin ? "správce" : "uživatel")">@me.Name@(me.IsAdmin ? " ★" : "")</span>
+            <form method="post" action="/logout" class="inline"><button class="link">Odhlásit</button></form>
+        </nav>
+    }
+</header>
+@if (Options.DevAuth)
+{
+    <div class="devbar">Vývojový režim: přihlášení bez ověření (DROP_DEV_AUTH)</div>
+}
+<main>
+    @RenderBody()
+</main>
+<script src="~/app.js" asp-append-version="true"></script>
+</body>
+</html>

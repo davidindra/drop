@@ -1,0 +1,51 @@
+@page
+@model Drop.Pages.IndexModel
+@{
+    ViewData["Title"] = Model.Me is null ? null : "Artefakty";
+}
+@if (Model.Me is null)
+{
+    <section class="hero">
+        <h1>Sdílení souborů a webů</h1>
+        <p>Nahraj soubor, složku nebo celý HTML web a dostaneš odkaz. Ve výchozím stavu ho uvidí jen přihlášení uživatelé, jde ho ale zveřejnit.</p>
+        <a class="button primary" href="/login">Přihlásit se</a>
+    </section>
+}
+else
+{
+    <partial name="_Upload" model="@UploadWidget.New" />
+
+    <div class="list-head">
+        <h2>@(Model.All ? "Všechny artefakty" : "Moje artefakty")</h2>
+        <form method="get" class="search">
+            <input name="q" value="@Model.Q" placeholder="Hledat…">
+            @if (Model.Me.IsAdmin)
+            {
+                <label class="check"><input type="checkbox" name="all" value="true" checked="@Model.All" data-autosubmit> všech uživatelů</label>
+            }
+        </form>
+    </div>
+    @if (Model.Artifacts.Count == 0)
+    {
+        <p class="muted">Zatím tu nic není.</p>
+    }
+    else
+    {
+        <table class="list">
+            <thead><tr><th>Název</th><th>Druh</th><th>Viditelnost</th><th class="r">Velikost</th><th>Upraveno</th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.Artifacts)
+            {
+                <tr>
+                    <td><a href="/a/@a.Slug">@a.Title</a>@if (Model.All) { <span class="muted small"> · @a.OwnerName</span> }
+                        @if (a.ExpiresAt is not null) { <span class="badge" title="Vyprší"><time datetime="@Clock.Iso(a.ExpiresAt.Value)" data-rel>@Clock.Iso(a.ExpiresAt.Value)</time></span> }</td>
+                    <td>@(a.Kind == Kind.Site ? "web" : $"{a.FileCount} soub.")</td>
+                    <td><span class="vis vis-@a.Visibility">@Visibility.Label(a.Visibility)</span></td>
+                    <td class="r">@Format.Size(a.TotalSize ?? 0)</td>
+                    <td><time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+}

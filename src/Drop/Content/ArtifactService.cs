@@ -1,0 +1,200 @@
+using System.Security.Cryptography;
+using Dapper;
+using Drop.Auth;
+using Drop.Config;
+using Drop.Data;
+using Drop.Storage;
+
+namespace Drop.Content;
+
+public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire);
+
+/// <summary>Zakládání artefaktů a verzí; vyhodnocení druhu (web / soubory) a vstupního souboru.</summary>
+public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options)
+{
+    private const string SlugAlphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+    private const int SlugLength = 10;
+
+    /// <summary>Přečte volby z polí nahrávky / query (title, visibility, kind, entry, expires).</summary>
+    public static ArtifactInput InputFrom(UploadSet set) => ParseInput(
+        set.Field("title"), set.Field("visibility"), set.Field("kind"), set.Field("entry"), set.Field("expires") ?? set.Field("expires_in"));
+
+    public static ArtifactInput ParseInput(string? title, string? visibility, string? kind, string? entry, string? expires)
+    {
+        string? vis = null;
+        if (visibility is not null)
+        {
+            vis = Visibility.Parse(visibility) ?? throw new DropException(400, "visibility musí být private, users nebo public.");
+        }
+
+        string? k = null;
+        if (kind is not null && !kind.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            k = Kind.Parse(kind) ?? throw new DropException(400, "kind musí být site, files nebo auto.");
+        }
+
+        TimeSpan? exp = null;
+        var never = false;
+        if (expires is not null)
+        {
+            if (expires.Equals("never", StringComparison.OrdinalIgnoreCase) || expires == "0")
+            {
+                never = true;
+            }
+            else
+            {
+                exp = DropOptions.ParseDuration(expires) ?? throw new DropException(400, "expires: použij např. 24h, 7d, 2w nebo never.");
+            }
+        }
+
+        if (title is { Length: > 200 })
+        {
+            title = title[..200];
+        }
+
+        return new ArtifactInput(title, vis, k, entry?.Trim('/'), exp, never);
+    }
+
+    public async Task<ArtifactRow> CreateAsync(CurrentUser user, UploadSet upload, ArtifactInput input, string via)
+    {
+        var paths = upload.Items.Select(i => i.Path).ToList();
+        var (kind, entry) = Detect(paths, input.Kind, input.Entry);
+        var title = input.Title ?? DefaultTitle(upload);
+        var now = Clock.Now();
+        long? expiresAt = input.NeverExpire ? null
+            : input.ExpiresIn is { } e ? now + (long)e.TotalMilliseconds
+            : options.DefaultExpiry is { } d ? now + (long)d.TotalMilliseconds
+            : null;
+
+        CommitBlobs(upload);
+        await using var c = await store.OpenAsync();
+        string slug;
+        do
+        {
+            slug = NewSlug();
+        }
+        while (await store.SlugExistsAsync(c, slug));
+
+        var artifactId = Ids.New();
+        var versionId = Ids.New();
+        await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync("""
+            INSERT INTO artifacts (id, slug, owner_id, title, kind, kind_locked, visibility, current_version_id, created_at, updated_at, expires_at)
+            VALUES (@artifactId, @slug, @owner, @title, @kind, @locked, @visibility, NULL, @now, @now, @expiresAt)
+            """, new { artifactId, slug, owner = user.Id, title, kind, locked = input.Kind is not null, visibility = input.Visibility ?? Visibility.Users, now, expiresAt }, tx);
+        await InsertVersionAsync(c, tx, artifactId, versionId, 1, entry, upload, user, via, now);
+        await tx.CommitAsync();
+
+        await store.AuditAsync(user.Id, "artifact.create", slug, $"{upload.Items.Count} souborů, {via}");
+        return (await store.GetArtifactBySlugAsync(slug))!;
+    }
+
+    public async Task<ArtifactRow> AddVersionAsync(CurrentUser user, ArtifactRow artifact, UploadSet upload, ArtifactInput input, string via)
+    {
+        var paths = upload.Items.Select(i => i.Path).ToList();
+        var requestedKind = input.Kind ?? (artifact.KindLocked ? artifact.Kind : null);
+        var (kind, entry) = Detect(paths, requestedKind, input.Entry);
+        var now = Clock.Now();
+
+        CommitBlobs(upload);
+        await using var c = await store.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        var number = await c.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = @id", new { id = artifact.Id }, tx);
+        var versionId = Ids.New();
+        await InsertVersionAsync(c, tx, artifact.Id, versionId, number, entry, upload, user, via, now);
+        await c.ExecuteAsync("""
+            UPDATE artifacts SET kind = @kind, kind_locked = kind_locked OR @locked, title = COALESCE(@title, title),
+                visibility = COALESCE(@visibility, visibility), updated_at = @now
+            WHERE id = @id
+            """, new { id = artifact.Id, kind, locked = input.Kind is not null, title = input.Title, visibility = input.Visibility, now }, tx);
+        await tx.CommitAsync();
+
+        await store.AuditAsync(user.Id, "artifact.version", artifact.Slug, $"v{number}, {upload.Items.Count} souborů, {via}");
+        return (await store.GetArtifactBySlugAsync(artifact.Slug))!;
+    }
+
+    private void CommitBlobs(UploadSet upload)
+    {
+        foreach (var item in upload.Items)
+        {
+            blobs.Commit(item.Blob);
+        }
+    }
+
+    private static async Task InsertVersionAsync(
+        System.Data.Common.DbConnection c, System.Data.Common.DbTransaction tx, string artifactId, string versionId, int number,
+        string? entry, UploadSet upload, CurrentUser user, string via, long now)
+    {
+        await c.ExecuteAsync("""
+            INSERT INTO versions (id, artifact_id, number, entry_path, file_count, total_size, created_at, created_by, created_via)
+            VALUES (@versionId, @artifactId, @number, @entry, @count, @size, @now, @user, @via)
+            """, new { versionId, artifactId, number, entry, count = upload.Items.Count, size = upload.Items.Sum(i => i.Blob.Size), now, user = user.Id, via }, tx);
+        await c.ExecuteAsync(
+            "INSERT INTO files (version_id, path, blob_sha256, size, content_type) VALUES (@versionId, @Path, @Sha, @Size, @Type)",
+            upload.Items.Select(i => new { versionId, i.Path, Sha = i.Blob.Sha256, i.Blob.Size, Type = ContentTypes.For(i.Path) }), tx);
+        await c.ExecuteAsync("UPDATE artifacts SET current_version_id = @versionId WHERE id = @artifactId", new { versionId, artifactId }, tx);
+    }
+
+    /// <summary>
+    /// Druh a vstupní soubor. Web: <c>index.html</c> v kořeni nebo jediný HTML soubor.
+    /// Soubory: jinak; u jediného souboru je vstupem on sám (kořen URL na něj přesměruje).
+    /// </summary>
+    public static (string Kind, string? Entry) Detect(IReadOnlyList<string> paths, string? kind, string? entry)
+    {
+        if (entry is not null)
+        {
+            if (!paths.Contains(entry, StringComparer.Ordinal))
+            {
+                throw new DropException(400, $"Vstupní soubor „{entry}“ v nahrávce není.");
+            }
+
+            return (kind ?? (ContentTypes.IsHtml(entry) ? Kind.Site : Kind.Files), entry);
+        }
+
+        var index = paths.FirstOrDefault(p => p.Equals("index.html", StringComparison.OrdinalIgnoreCase) || p.Equals("index.htm", StringComparison.OrdinalIgnoreCase));
+        if (kind == Kind.Files)
+        {
+            return (Kind.Files, paths.Count == 1 ? paths[0] : null);
+        }
+
+        if (index is not null)
+        {
+            return (Kind.Site, index);
+        }
+
+        if (paths.Count == 1)
+        {
+            return (kind ?? (ContentTypes.IsHtml(paths[0]) ? Kind.Site : Kind.Files), paths[0]);
+        }
+
+        var htmls = paths.Where(p => !p.Contains('/') && ContentTypes.IsHtml(p)).ToList();
+        if (kind == Kind.Site)
+        {
+            return (Kind.Site, htmls.Count > 0 ? htmls[0] : null);
+        }
+
+        return (Kind.Files, null);
+    }
+
+    private static string DefaultTitle(UploadSet upload)
+    {
+        if (upload.Items.Count == 1)
+        {
+            return Path.GetFileName(upload.Items[0].Path);
+        }
+
+        return upload.StrippedRoot ?? $"{upload.Items.Count} souborů";
+    }
+
+    private static string NewSlug()
+    {
+        Span<char> chars = stackalloc char[SlugLength];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = SlugAlphabet[RandomNumberGenerator.GetInt32(SlugAlphabet.Length)];
+        }
+
+        return new string(chars);
+    }
+}

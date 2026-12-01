@@ -1,0 +1,123 @@
+namespace Drop.Data;
+
+public static class Visibility
+{
+    public const string Private = "private";
+    public const string Users = "users";
+    public const string Public = "public";
+
+    public static string? Parse(string? v) => v?.Trim().ToLowerInvariant() switch
+    {
+        "private" or "owner" or "me" => Private,
+        "users" or "account" or "login" or "internal" => Users,
+        "public" or "anyone" => Public,
+        _ => null,
+    };
+
+    public static string Label(string v) => v switch
+    {
+        Private => "jen já",
+        Users => "přihlášení uživatelé",
+        Public => "veřejně",
+        _ => v,
+    };
+}
+
+public static class Kind
+{
+    public const string Site = "site";
+    public const string Files = "files";
+
+    public static string? Parse(string? v) => v?.Trim().ToLowerInvariant() switch
+    {
+        "site" or "web" or "html" => Site,
+        "files" or "file" => Files,
+        _ => null,
+    };
+}
+
+public sealed class UserRow
+{
+    public string Id { get; set; } = "";
+    public string Provider { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string? Username { get; set; }
+    public string? Name { get; set; }
+    public string? Email { get; set; }
+    public bool IsAdmin { get; set; }
+    public long CreatedAt { get; set; }
+    public long? LastLoginAt { get; set; }
+
+    public string DisplayName => Name ?? Username ?? Email ?? Subject;
+}
+
+public sealed class TokenRow
+{
+    public string Id { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string TokenHash { get; set; } = "";
+    public string Prefix { get; set; } = "";
+    public long CreatedAt { get; set; }
+    public long? LastUsedAt { get; set; }
+    public long? ExpiresAt { get; set; }
+    public long? RevokedAt { get; set; }
+}
+
+public sealed class ArtifactRow
+{
+    public string Id { get; set; } = "";
+    public string Slug { get; set; } = "";
+    public string OwnerId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public bool KindLocked { get; set; }
+    public string Visibility { get; set; } = "";
+    public string? CurrentVersionId { get; set; }
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+    public long? ExpiresAt { get; set; }
+    public long? DeletedAt { get; set; }
+
+    // z JOINů
+    public string? OwnerName { get; set; }
+    public int? VersionNumber { get; set; }
+    public int? FileCount { get; set; }
+    public long? TotalSize { get; set; }
+    public string? EntryPath { get; set; }
+
+    public bool IsLive(long now) => DeletedAt is null && (ExpiresAt is null || ExpiresAt > now);
+}
+
+public sealed class VersionRow
+{
+    public string Id { get; set; } = "";
+    public string ArtifactId { get; set; } = "";
+    public int Number { get; set; }
+    public string? EntryPath { get; set; }
+    public int FileCount { get; set; }
+    public long TotalSize { get; set; }
+    public long CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public string CreatedVia { get; set; } = "";
+}
+
+public sealed class FileRow
+{
+    public string VersionId { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string BlobSha256 { get; set; } = "";
+    public long Size { get; set; }
+    public string ContentType { get; set; } = "";
+}
+
+public static class Clock
+{
+    public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    public static DateTimeOffset ToDate(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms);
+
+    public static string Iso(long ms) => ToDate(ms).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    public static string? Iso(long? ms) => ms is null ? null : Iso(ms.Value);
+}

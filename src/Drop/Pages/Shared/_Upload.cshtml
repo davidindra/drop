@@ -1,0 +1,37 @@
+@model Drop.Pages.UploadWidget
+<form class="uploader" data-endpoint="@Model.Endpoint" data-method="@Model.Method" data-mode="@Model.Mode">
+    <div class="dropzone" tabindex="0">
+        <p><strong>Přetáhni sem soubory nebo složku</strong></p>
+        <p class="muted">nebo
+            <label class="pick">vyber soubory<input type="file" multiple hidden data-pick="files"></label> ·
+            <label class="pick">vyber složku<input type="file" webkitdirectory hidden data-pick="folder"></label>
+        </p>
+        <p class="muted small">Složka s <code>index.html</code> nebo jeden HTML soubor = web. Ostatní = soubory ke stažení.</p>
+    </div>
+    <div class="picked" hidden>
+        <div class="picked-summary"></div>
+        <ul class="picked-list"></ul>
+        <button type="button" class="link clear">Zrušit výběr</button>
+    </div>
+    <div class="row">
+        @if (Model.Mode == "new")
+        {
+            <input name="title" placeholder="Název (volitelné)" maxlength="200">
+            <select name="visibility" title="Kdo artefakt uvidí">
+                <option value="users" selected>Přihlášení uživatelé</option>
+                <option value="private">Jen já</option>
+                <option value="public">Veřejně (kdokoli s odkazem)</option>
+            </select>
+            <select name="expires" title="Platnost">
+                <option value="">Bez expirace</option>
+                <option value="1d">1 den</option>
+                <option value="7d">7 dní</option>
+                <option value="30d">30 dní</option>
+            </select>
+        }
+        <label class="check" title="Nahraný .zip / .tar.gz rozbalit jako složku"><input type="checkbox" name="unpack" value="1"> rozbalit archiv</label>
+        <button type="submit" class="primary" disabled>@(Model.Mode == "new" ? "Nahrát" : "Nahrát novou verzi")</button>
+    </div>
+    <progress hidden max="100" value="0"></progress>
+    <p class="error" hidden></p>
+</form>

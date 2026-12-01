@@ -1,0 +1,246 @@
+using Drop.Auth;
+using Drop.Content;
+using Drop.Data;
+using Drop.Storage;
+using Microsoft.AspNetCore.Antiforgery;
+
+namespace Drop.Api;
+
+public sealed record PatchArtifactRequest(string? Title, string? Visibility, string? Entry, string? Kind, string? Expires);
+
+public sealed record CreateTokenRequest(string? Name, string? Expires);
+
+public static class DropApi
+{
+    public const string CsrfHeader = "X-Drop-CSRF";
+
+    public static void MapDropApi(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1").RequireAuthorization().AddEndpointFilter(CsrfFilter);
+
+        api.MapGet("/me", (HttpContext ctx) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            return Results.Json(new { id = u.Id, name = u.Name, admin = u.IsAdmin });
+        });
+
+        api.MapGet("/artifacts", async (HttpContext ctx, Store store, ContentUrls urls, string? q, bool? all) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var rows = await store.ListArtifactsAsync(all == true && u.IsAdmin ? null : u.Id, q);
+            return Results.Json(new { artifacts = rows.Select(a => Dto(a, urls, ctx)) });
+        });
+
+        api.MapPost("/artifacts", async (HttpContext ctx, UploadReader reader, ArtifactService svc, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            using var upload = await reader.ReadAsync(ctx.Request, null, ctx.RequestAborted);
+            var a = await svc.CreateAsync(u, upload, ArtifactService.InputFrom(upload), u.ViaCookie ? "web" : "api");
+            return Results.Json(Dto(a, urls, ctx), statusCode: 201);
+        });
+
+        api.MapGet("/artifacts/{slug}", async (HttpContext ctx, string slug, Store store, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadAsync(store, slug);
+            if (!Access.CanView(u, a))
+            {
+                throw new DropException(404, "Artefakt neexistuje.");
+            }
+
+            var files = await store.ListFilesAsync(a.CurrentVersionId!);
+            var versions = await store.ListVersionsAsync(a.Id);
+            return Results.Json(new
+            {
+                artifact = Dto(a, urls, ctx),
+                files = files.Select(f => new { path = f.Path, size = f.Size, contentType = f.ContentType, url = urls.File(a.Slug, f.Path) }),
+                versions = versions.Select(v => new { number = v.Number, files = v.FileCount, size = v.TotalSize, entry = v.EntryPath, createdAt = Clock.Iso(v.CreatedAt), via = v.CreatedVia }),
+            });
+        });
+
+        api.MapPut("/artifacts/{slug}", async (HttpContext ctx, string slug, Store store, UploadReader reader, ArtifactService svc, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            using var upload = await reader.ReadAsync(ctx.Request, null, ctx.RequestAborted);
+            var updated = await svc.AddVersionAsync(u, a, upload, ArtifactService.InputFrom(upload), u.ViaCookie ? "web" : "api");
+            return Results.Json(Dto(updated, urls, ctx));
+        });
+
+        api.MapPatch("/artifacts/{slug}", async (HttpContext ctx, string slug, PatchArtifactRequest body, Store store, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            await ApplyPatchAsync(store, u, a, body);
+            return Results.Json(Dto((await store.GetArtifactBySlugAsync(slug))!, urls, ctx));
+        });
+
+        api.MapDelete("/artifacts/{slug}", async (HttpContext ctx, string slug, Store store) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            await store.SoftDeleteArtifactAsync(a.Id);
+            await store.AuditAsync(u.Id, "artifact.delete", a.Slug);
+            return Results.NoContent();
+        });
+
+        // Rychlé nahrání jednoho souboru (filebin): curl -T soubor …/api/v1/put/soubor
+        api.MapMethods("/put/{filename}", ["PUT", "POST"], async (HttpContext ctx, string filename, UploadReader reader, ArtifactService svc, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            using var upload = await reader.ReadAsync(ctx.Request, filename, ctx.RequestAborted);
+            var a = await svc.CreateAsync(u, upload, ArtifactService.InputFrom(upload), u.ViaCookie ? "web" : "api");
+            return Results.Json(Dto(a, urls, ctx), statusCode: 201);
+        });
+
+        api.MapGet("/tokens", async (HttpContext ctx, Store store) =>
+        {
+            var u = RequireCookieUser(ctx);
+            var rows = await store.ListTokensAsync(u.Id);
+            return Results.Json(new
+            {
+                tokens = rows.Select(t => new
+                {
+                    id = t.Id, name = t.Name, prefix = t.Prefix, createdAt = Clock.Iso(t.CreatedAt),
+                    lastUsedAt = Clock.Iso(t.LastUsedAt), expiresAt = Clock.Iso(t.ExpiresAt), revoked = t.RevokedAt is not null,
+                }),
+            });
+        });
+
+        api.MapPost("/tokens", async (HttpContext ctx, CreateTokenRequest body, TokenService tokens) =>
+        {
+            var u = RequireCookieUser(ctx);
+            var (row, plain) = await tokens.CreateAsync(u.Id, TokenName(body.Name), TokenExpiry(body.Expires));
+            return Results.Json(new { id = row.Id, name = row.Name, token = plain, expiresAt = Clock.Iso(row.ExpiresAt) }, statusCode: 201);
+        });
+
+        api.MapDelete("/tokens/{id}", async (HttpContext ctx, string id, Store store) =>
+        {
+            var u = RequireCookieUser(ctx);
+            if (!await store.RevokeTokenAsync(u.Id, id))
+            {
+                throw new DropException(404, "Token neexistuje.");
+            }
+
+            await store.AuditAsync(u.Id, "token.revoke", id);
+            return Results.NoContent();
+        });
+    }
+
+    public static async Task ApplyPatchAsync(Store store, CurrentUser u, ArtifactRow a, PatchArtifactRequest body)
+    {
+        var input = ArtifactService.ParseInput(body.Title?.Trim(), body.Visibility, body.Kind, body.Entry, body.Expires);
+        if (body.Title is not null && string.IsNullOrWhiteSpace(body.Title))
+        {
+            throw new DropException(400, "Název nesmí být prázdný.");
+        }
+
+        long? expiresAt = input.ExpiresIn is { } e ? Clock.Now() + (long)e.TotalMilliseconds : null;
+        await store.UpdateArtifactAsync(a.Id, input.Title, input.Visibility, expiresAt, input.NeverExpire);
+        if (input.Entry is not null)
+        {
+            if (await store.GetFileAsync(a.CurrentVersionId!, input.Entry) is null)
+            {
+                throw new DropException(400, $"Soubor „{input.Entry}“ v aktuální verzi není.");
+            }
+
+            await store.UpdateEntryAsync(a.CurrentVersionId!, input.Entry);
+        }
+
+        if (input.Kind is not null)
+        {
+            await store.SetKindAsync(a.Id, input.Kind);
+        }
+
+        await store.AuditAsync(u.Id, "artifact.update", a.Slug,
+            string.Join(", ", new[] { input.Title is null ? null : "title", input.Visibility, input.Entry, input.Kind, body.Expires }.Where(x => x is not null)));
+    }
+
+    public static string TokenName(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? "token" : name.Trim()[..Math.Min(name.Trim().Length, 100)];
+
+    public static long? TokenExpiry(string? expires)
+    {
+        if (string.IsNullOrWhiteSpace(expires) || expires.Equals("never", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var d = Config.DropOptions.ParseDuration(expires) ?? throw new DropException(400, "expires: použij např. 30d, 1w nebo never.");
+        return Clock.Now() + (long)d.TotalMilliseconds;
+    }
+
+    private static CurrentUser RequireCookieUser(HttpContext ctx)
+    {
+        var u = CurrentUser.Require(ctx);
+        return u.ViaCookie ? u : throw new DropException(403, "Tokeny jde spravovat jen z webu, ne API tokenem.");
+    }
+
+    public static async Task<ArtifactRow> LoadAsync(Store store, string slug)
+    {
+        var a = await store.GetArtifactBySlugAsync(slug);
+        return a is null || !a.IsLive(Clock.Now()) ? throw new DropException(404, "Artefakt neexistuje.") : a;
+    }
+
+    public static async Task<ArtifactRow> LoadManageableAsync(Store store, string slug, CurrentUser u)
+    {
+        var a = await store.GetArtifactBySlugAsync(slug);
+        if (a is null || !Access.CanView(u, a))
+        {
+            throw new DropException(404, "Artefakt neexistuje.");
+        }
+
+        return Access.CanManage(u, a) ? a : throw new DropException(403, "Artefakt může měnit jen jeho autor.");
+    }
+
+    public static object Dto(ArtifactRow a, ContentUrls urls, HttpContext ctx)
+    {
+        var origin = ctx.RequestServices.GetRequiredService<Config.DropOptions>().AppOrigin;
+        return new
+        {
+            id = a.Slug,
+            title = a.Title,
+            kind = a.Kind,
+            visibility = a.Visibility,
+            url = urls.Root(a.Slug),
+            fileUrl = a.FileCount == 1 && a.EntryPath is not null ? urls.File(a.Slug, a.EntryPath) : null,
+            manageUrl = $"{origin}/a/{a.Slug}",
+            owner = a.OwnerName,
+            version = a.VersionNumber,
+            files = a.FileCount,
+            size = a.TotalSize,
+            entry = a.EntryPath,
+            createdAt = Clock.Iso(a.CreatedAt),
+            updatedAt = Clock.Iso(a.UpdatedAt),
+            expiresAt = Clock.Iso(a.ExpiresAt),
+        };
+    }
+
+    /// <summary>
+    /// Požadavky přihlášené cookie (z webu) musí nést antiforgery token v hlavičce, jinak by je mohl
+    /// podvrhnout cizí web (obsah artefaktů je same-site). API tokeny se netýká.
+    /// </summary>
+    private static async ValueTask<object?> CsrfFilter(EndpointFilterInvocationContext ic, EndpointFilterDelegate next)
+    {
+        var ctx = ic.HttpContext;
+        var m = ctx.Request.Method;
+        if (!HttpMethods.IsGet(m) && !HttpMethods.IsHead(m) && CurrentUser.From(ctx.User) is { ViaCookie: true })
+        {
+            if (string.IsNullOrEmpty(ctx.Request.Headers[CsrfHeader]))
+            {
+                throw new DropException(400, $"Chybí hlavička {CsrfHeader}.");
+            }
+
+            try
+            {
+                await ctx.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(ctx);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                throw new DropException(400, "Neplatný CSRF token, obnov stránku.");
+            }
+        }
+
+        return await next(ic);
+    }
+}
