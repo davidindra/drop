@@ -1,37 +1,63 @@
 @model Drop.Pages.UploadWidget
-<form class="uploader" data-endpoint="@Model.Endpoint" data-method="@Model.Method" data-mode="@Model.Mode">
-    <div class="dropzone" tabindex="0">
-        <p><strong>Přetáhni sem soubory nebo složku</strong></p>
-        <p class="muted">nebo
-            <label class="pick">vyber soubory<input type="file" multiple hidden data-pick="files"></label> ·
-            <label class="pick">vyber složku<input type="file" webkitdirectory hidden data-pick="folder"></label>
-        </p>
-        <p class="muted small">Složka s <code>index.html</code> nebo jeden HTML soubor = web. Ostatní = soubory ke stažení.</p>
-    </div>
-    <div class="picked" hidden>
-        <div class="picked-summary"></div>
-        <ul class="picked-list"></ul>
-        <button type="button" class="link clear">Zrušit výběr</button>
-    </div>
-    <div class="row">
-        @if (Model.Mode == "new")
+@{
+    var isNew = Model.Mode == "new";
+}
+<form class="uploader@(isNew ? " big" : "")" data-endpoint="@Model.Endpoint" data-method="@Model.Method" data-mode="@Model.Mode">
+    <input type="file" multiple hidden data-pick="files">
+    <input type="file" webkitdirectory hidden data-pick="folder">
+
+    <div class="dropzone" tabindex="0" role="button" aria-label="Vybrat soubory k nahrání">
+        <span class="dz-ic">@Icons.Get("upload", 28)</span>
+        <p class="dz-title">@(isNew ? "Přetáhni sem soubory nebo složku" : "Přetáhni sem nový obsah")</p>
+        <p class="dz-sub">nebo klikni a vyber soubory ·
+            <button type="button" class="link" data-open="folder">vybrat celou složku</button></p>
+        @if (isNew)
         {
-            <input name="title" placeholder="Název (volitelné)" maxlength="200">
-            <select name="visibility" title="Kdo artefakt uvidí">
-                <option value="users" selected>Přihlášení uživatelé</option>
-                <option value="private">Jen já</option>
-                <option value="public">Veřejně (kdokoli s odkazem)</option>
-            </select>
-            <select name="expires" title="Platnost">
-                <option value="">Bez expirace</option>
+            <p class="dz-hint">Složka s <code>index.html</code> nebo jeden HTML soubor se zobrazí jako web, cokoli jiného jako soubory ke stažení. Soubory jde vložit i přes Ctrl+V.</p>
+        }
+        else
+        {
+            <p class="dz-hint">Nahraje se jako další verze. Odkaz zůstane stejný, starý obsah se nahradí.</p>
+        }
+    </div>
+
+    <div class="staged" hidden>
+        <div class="staged-head">
+            <span class="staged-ic"></span>
+            <div>
+                <div class="staged-title"></div>
+                <div class="staged-sub muted"></div>
+            </div>
+            <button type="button" class="link clear">Vybrat jiné</button>
+        </div>
+        <details class="staged-files"><summary>Seznam souborů</summary><ul></ul></details>
+
+        <label class="check unpack" hidden>
+            <input type="checkbox" name="unpack" value="1" checked>
+            Rozbalit archiv (obsah zipu se zobrazí jako web nebo složka souborů)
+        </label>
+
+        @if (isNew)
+        {
+            <label class="lbl" for="up-title">Název</label>
+            <input id="up-title" name="title" maxlength="200" placeholder="Doplní se sám (z názvu stránky nebo souboru)">
+
+            <span class="lbl">Kdo to uvidí</span>
+            <partial name="_Visibility" model="new VisibilityPicker(Visibility.Users, false)" />
+
+            <label class="lbl" for="up-expires">Platnost</label>
+            <select id="up-expires" name="expires">
+                <option value="">Natrvalo</option>
                 <option value="1d">1 den</option>
                 <option value="7d">7 dní</option>
                 <option value="30d">30 dní</option>
             </select>
         }
-        <label class="check" title="Nahraný .zip / .tar.gz rozbalit jako složku"><input type="checkbox" name="unpack" value="1"> rozbalit archiv</label>
-        <button type="submit" class="primary" disabled>@(Model.Mode == "new" ? "Nahrát" : "Nahrát novou verzi")</button>
+
+        <div class="actions">
+            <button type="submit" class="primary big">@Icons.Get("upload") <span class="submit-label">@(isNew ? "Nahrát a získat odkaz" : "Nahrát novou verzi")</span></button>
+        </div>
+        <div class="bar" hidden><div></div></div>
+        <p class="error" hidden></p>
     </div>
-    <progress hidden max="100" value="0"></progress>
-    <p class="error" hidden></p>
 </form>

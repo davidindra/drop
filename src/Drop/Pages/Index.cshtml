@@ -1,14 +1,16 @@
 @page
 @model Drop.Pages.IndexModel
+@inject ContentUrls Urls
 @{
-    ViewData["Title"] = Model.Me is null ? null : "Artefakty";
+    ViewData["Title"] = Model.Me is null ? null : "Moje artefakty";
 }
 @if (Model.Me is null)
 {
     <section class="hero">
+        <div class="hero-ic">@Icons.Get("upload", 40)</div>
         <h1>Sdílení souborů a webů</h1>
-        <p>Nahraj soubor, složku nebo celý HTML web a dostaneš odkaz. Ve výchozím stavu ho uvidí jen přihlášení uživatelé, jde ho ale zveřejnit.</p>
-        <a class="button primary" href="/login">Přihlásit se</a>
+        <p>Nahraj soubor, složku nebo celý HTML web a dostaneš odkaz. Ve výchozím stavu ho uvidí jen přihlášení uživatelé, jde ho ale i zveřejnit.</p>
+        <a class="button primary big" href="/login">Přihlásit se</a>
     </section>
 }
 else
@@ -18,34 +20,57 @@ else
     <div class="list-head">
         <h2>@(Model.All ? "Všechny artefakty" : "Moje artefakty")</h2>
         <form method="get" class="search">
-            <input name="q" value="@Model.Q" placeholder="Hledat…">
+            <input type="search" name="q" value="@Model.Q" placeholder="Hledat podle názvu…" aria-label="Hledat">
             @if (Model.Me.IsAdmin)
             {
-                <label class="check"><input type="checkbox" name="all" value="true" checked="@Model.All" data-autosubmit> všech uživatelů</label>
+                <label class="check"><input type="checkbox" name="all" value="true" checked="@Model.All" data-autosubmit="1"> i ostatních uživatelů</label>
             }
         </form>
     </div>
     @if (Model.Artifacts.Count == 0)
     {
-        <p class="muted">Zatím tu nic není.</p>
+        <div class="empty">
+            @if (string.IsNullOrEmpty(Model.Q))
+            {
+                <p>Zatím tu nic není. Nahraj první soubor nahoře.</p>
+            }
+            else
+            {
+                <p>Nic neodpovídá „@Model.Q“.</p>
+            }
+        </div>
     }
     else
     {
-        <table class="list">
-            <thead><tr><th>Název</th><th>Druh</th><th>Viditelnost</th><th class="r">Velikost</th><th>Upraveno</th></tr></thead>
-            <tbody>
+        <ul class="items">
             @foreach (var a in Model.Artifacts)
             {
-                <tr>
-                    <td><a href="/a/@a.Slug">@a.Title</a>@if (Model.All) { <span class="muted small"> · @a.OwnerName</span> }
-                        @if (a.ExpiresAt is not null) { <span class="badge" title="Vyprší"><time datetime="@Clock.Iso(a.ExpiresAt.Value)" data-rel>@Clock.Iso(a.ExpiresAt.Value)</time></span> }</td>
-                    <td>@(a.Kind == Kind.Site ? "web" : $"{a.FileCount} soub.")</td>
-                    <td><span class="vis vis-@a.Visibility">@Visibility.Label(a.Visibility)</span></td>
-                    <td class="r">@Format.Size(a.TotalSize ?? 0)</td>
-                    <td><time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time></td>
-                </tr>
+                var expired = !a.IsLive(Clock.Now());
+                var url = a.FileCount == 1 && a.EntryPath is not null && a.Kind != Kind.Site ? Urls.File(a.Slug, a.EntryPath) : Urls.Root(a.Slug);
+                <li class="item@(expired ? " dead" : "")">
+                    <a class="item-main" href="/a/@a.Slug">
+                        <span class="item-ic">@Icons.Get(a.Kind == Kind.Site ? "web" : a.FileCount == 1 ? "file" : "files", 22)</span>
+                        <span class="item-text">
+                            <span class="item-title">@a.Title</span>
+                            <span class="item-meta">
+                                @(a.Kind == Kind.Site ? "Web" : a.FileCount == 1 ? "Soubor" : $"{a.FileCount} souborů") · @Format.Size(a.TotalSize ?? 0)
+                                · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
+                                @if (Model.All) { <text> · @a.OwnerName</text> }
+                                @if (expired) { <text> · <strong>vypršel</strong></text> }
+                                else if (a.ExpiresAt is { } ex) { <text> · vyprší <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text> }
+                            </span>
+                        </span>
+                    </a>
+                    <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
+                    @if (!expired)
+                    {
+                        <span class="item-actions">
+                            <button type="button" class="icon-btn" data-copy-text="@url" title="Kopírovat odkaz">@Icons.Get("copy")</button>
+                            <a class="icon-btn" href="@url" target="_blank" rel="noopener" title="Otevřít">@Icons.Get("open")</a>
+                        </span>
+                    }
+                </li>
             }
-            </tbody>
-        </table>
+        </ul>
     }
 }

@@ -59,7 +59,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
     {
         var paths = upload.Items.Select(i => i.Path).ToList();
         var (kind, entry) = Detect(paths, input.Kind, input.Entry);
-        var title = input.Title ?? DefaultTitle(upload);
+        var title = input.Title ?? DefaultTitle(upload, kind, entry);
         var now = Clock.Now();
         long? expiresAt = input.NeverExpire ? null
             : input.ExpiresIn is { } e ? now + (long)e.TotalMilliseconds
@@ -177,14 +177,55 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         return (Kind.Files, null);
     }
 
-    private static string DefaultTitle(UploadSet upload)
+    /// <summary>Název, když ho uživatel nezadal: &lt;title&gt; webu, jméno složky, nebo souboru.</summary>
+    private static string DefaultTitle(UploadSet upload, string kind, string? entry)
     {
+        if (kind == Kind.Site && entry is not null && HtmlTitle(upload.Items.First(i => i.Path == entry).Blob.TempPath) is { } t)
+        {
+            return t;
+        }
+
         if (upload.Items.Count == 1)
         {
             return Path.GetFileName(upload.Items[0].Path);
         }
 
-        return upload.StrippedRoot ?? $"{upload.Items.Count} souborů";
+        if (upload.StrippedRoot is not null)
+        {
+            return upload.StrippedRoot;
+        }
+
+        if (kind == Kind.Site)
+        {
+            return "Web " + DateTime.UtcNow.ToString("d. M. yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        var first = Path.GetFileName(upload.Items.OrderBy(i => i.Path, StringComparer.Ordinal).First().Path);
+        var rest = upload.Items.Count - 1;
+        return $"{first} a {rest} {(rest == 1 ? "další" : rest < 5 ? "další" : "dalších")}";
+    }
+
+    private static string? HtmlTitle(string path)
+    {
+        try
+        {
+            using var reader = new StreamReader(path);
+            var buf = new char[64 * 1024];
+            var n = reader.ReadBlock(buf, 0, buf.Length);
+            var m = System.Text.RegularExpressions.Regex.Match(new string(buf, 0, n), @"<title[^>]*>(.*?)</title>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!m.Success)
+            {
+                return null;
+            }
+
+            var title = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\s+", " ")).Trim();
+            return title.Length == 0 ? null : title[..Math.Min(title.Length, 200)];
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static string NewSlug()

@@ -6,3 +6,5 @@ public sealed record UploadWidget(string Endpoint, string Method, string Mode)
 
     public static UploadWidget Version(string slug) => new($"/api/v1/artifacts/{slug}", "PUT", "version");
 }
+
+public sealed record VisibilityPicker(string Value, bool AutoSubmit);

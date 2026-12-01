@@ -3,60 +3,79 @@
 @inject Drop.Content.ContentUrls Urls
 @{
     ViewData["Title"] = "API tokeny";
+    var origin = Urls.AppOrigin();
 }
 <h1>API tokeny</h1>
-<p class="muted">Token slouží k nahrávání a správě artefaktů z programů a skriptů. Má stejná práva jako ty. Tokeny jde spravovat jen tady z webu.</p>
+<p class="muted lead">Token umožní nahrávat a spravovat artefakty ze skriptů, CI nebo z Clauda, bez přihlašování v prohlížeči. Má stejná práva jako ty, tak s ním zacházej jako s heslem.</p>
 
 @if (Model.NewToken is not null)
 {
-    <div class="card ok">
-        <p><strong>Nový token „@Model.NewTokenName“</strong>. Zkopíruj si ho, znovu ho už neuvidíš.</p>
+    <section class="card ok">
+        <h2>@Icons.Get("check") Token „@Model.NewTokenName“ je vytvořený</h2>
+        <p>Zkopíruj si ho hned, <strong>znovu ho už neuvidíš</strong>.</p>
         <div class="copyrow">
-            <input readonly value="@Model.NewToken" id="newtoken">
-            <button type="button" data-copy="#newtoken">Kopírovat</button>
+            <input readonly value="@Model.NewToken" id="newtoken" aria-label="Token">
+            <button type="button" class="primary" data-copy="#newtoken">@Icons.Get("copy") Kopírovat</button>
         </div>
-        <p class="muted small">Použití:</p>
-        <pre>curl -T soubor.pdf -H "Authorization: Bearer @Model.NewToken" @Urls.AppOrigin()/api/v1/put/soubor.pdf</pre>
-    </div>
+        <p class="lbl">Vyzkoušej:</p>
+        <pre>curl -T soubor.pdf -H "Authorization: Bearer @Model.NewToken" \
+  @origin/api/v1/put/soubor.pdf</pre>
+    </section>
 }
 
-<form method="post" asp-page-handler="Create" class="card row">
-    <input name="name" placeholder="Název, např. notebook nebo CI" maxlength="100" required>
-    <select name="expires">
-        <option value="never">bez expirace</option>
-        <option value="30d">30 dní</option>
-        <option value="90d" selected>90 dní</option>
-        <option value="52w">1 rok</option>
-    </select>
-    <button class="primary">Vytvořit token</button>
-</form>
+<section class="card">
+    <h2>Nový token</h2>
+    <form method="post" asp-page-handler="Create" class="row">
+        <input name="name" placeholder="K čemu bude, např. notebook, CI, Claude" maxlength="100" required aria-label="Název tokenu">
+        <select name="expires" aria-label="Platnost tokenu">
+            <option value="30d">platí 30 dní</option>
+            <option value="90d" selected>platí 90 dní</option>
+            <option value="52w">platí 1 rok</option>
+            <option value="never">bez omezení</option>
+        </select>
+        <button class="primary">@Icons.Get("key") Vytvořit token</button>
+    </form>
+</section>
 
 @if (Model.Tokens.Count > 0)
 {
-    <table class="list">
-        <thead><tr><th>Název</th><th>Token</th><th>Vytvořen</th><th>Naposledy použit</th><th>Vyprší</th><th></th></tr></thead>
-        <tbody>
-        @foreach (var t in Model.Tokens)
-        {
-            var dead = t.RevokedAt is not null || (t.ExpiresAt is { } e && e <= Clock.Now());
-            <tr class="@(dead ? "dead" : "")">
-                <td>@t.Name</td>
-                <td><code>@t.Prefix…</code></td>
-                <td><time datetime="@Clock.Iso(t.CreatedAt)">@Clock.Iso(t.CreatedAt)</time></td>
-                <td>@if (t.LastUsedAt is { } lu) { <time datetime="@Clock.Iso(lu)">@Clock.Iso(lu)</time> } else { <span class="muted">nikdy</span> }</td>
-                <td>@if (t.ExpiresAt is { } ex) { <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time> } else { <span class="muted">—</span> }</td>
-                <td class="r">
-                    @if (t.RevokedAt is not null) { <span class="muted">zneplatněn</span> }
-                    else
+    <section class="card">
+        <h2>Moje tokeny</h2>
+        <ul class="files tokens">
+            @foreach (var t in Model.Tokens)
+            {
+                var expired = t.ExpiresAt is { } e && e <= Clock.Now();
+                var dead = t.RevokedAt is not null || expired;
+                <li class="@(dead ? "dead" : "")">
+                    <span><strong>@t.Name</strong> <code class="muted">@t.Prefix…</code></span>
+                    <span class="muted small">
+                        vytvořen <time datetime="@Clock.Iso(t.CreatedAt)">@Clock.Iso(t.CreatedAt)</time>
+                        · @if (t.LastUsedAt is { } lu) { <text>naposledy použit <time datetime="@Clock.Iso(lu)">@Clock.Iso(lu)</time></text> } else { <text>zatím nepoužit</text> }
+                        · @if (t.RevokedAt is not null) { <text>zneplatněn</text> } else if (expired) { <text>vypršel</text> } else if (t.ExpiresAt is { } ex) { <text>platí do <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text> } else { <text>bez omezení</text> }
+                    </span>
+                    @if (!dead)
                     {
-                        <form method="post" asp-page-handler="Revoke" class="inline" data-confirm="Zneplatnit token „@t.Name“?">
+                        <form method="post" asp-page-handler="Revoke" class="inline" data-confirm="Zneplatnit token „@t.Name“? Programy, které ho používají, přestanou fungovat.">
                             <input type="hidden" name="id" value="@t.Id">
                             <button class="link danger">Zneplatnit</button>
                         </form>
                     }
-                </td>
-            </tr>
-        }
-        </tbody>
-    </table>
+                </li>
+            }
+        </ul>
+    </section>
 }
+
+<details class="card">
+    <summary><h2>Jak API použít</h2></summary>
+    <pre># jeden soubor
+curl -T report.pdf -H "Authorization: Bearer $DROP_TOKEN" @origin/api/v1/put/report.pdf
+
+# složka s webem (zip), rovnou veřejně
+(cd dist &amp;&amp; zip -qr - .) | curl --data-binary @@- -H 'Content-Type: application/zip' \
+  -H "Authorization: Bearer $DROP_TOKEN" '@origin/api/v1/artifacts?title=Dashboard&amp;visibility=public'
+
+# nová verze na stejném odkazu
+curl -X PUT -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@@index.html' @origin/api/v1/artifacts/&lt;id&gt;</pre>
+    <p class="muted small">Odpověď je JSON s odkazem (<code>url</code>) a identifikátorem (<code>id</code>). Viditelnost: <code>private</code>, <code>users</code>, <code>public</code>; platnost: <code>expires=7d</code>.</p>
+</details>

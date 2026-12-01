@@ -12,7 +12,7 @@ public sealed class DropTests
 {
     private static readonly (string, string)[] Site =
     [
-        ("dist/index.html", "<!doctype html><link rel=stylesheet href=style.css><h1>Ahoj</h1>"),
+        ("dist/index.html", "<!doctype html><title>Můj &amp; web</title><link rel=stylesheet href=style.css><h1>Ahoj</h1>"),
         ("dist/style.css", "h1{color:red}"),
         ("dist/img/dot.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
     ];
@@ -39,7 +39,7 @@ public sealed class DropTests
         var slug = created.GetProperty("id").GetString()!;
         Assert.Equal("site", created.GetProperty("kind").GetString());
         Assert.Equal("users", created.GetProperty("visibility").GetString());
-        Assert.Equal("dist", created.GetProperty("title").GetString());
+        Assert.Equal("Můj & web", created.GetProperty("title").GetString());
         Assert.Equal($"https://{slug}.content.test/", created.GetProperty("url").GetString());
 
         // Anonym → přesměrování na grant v aplikaci.
@@ -348,7 +348,7 @@ public sealed class DropTests
         await TestApp.LoginAsync(c, "dana", admin: true);
         var home = await c.GetStringAsync("/");
         Assert.Contains("Moje artefakty", home);
-        Assert.Contains("dana ★", home);
+        Assert.Contains("správce", home);
         Assert.Contains("API tokeny", await c.GetStringAsync("/tokens"));
 
         var csrf = await TestApp.CsrfAsync(c);
@@ -357,7 +357,7 @@ public sealed class DropTests
         var slug = (await TestApp.JsonAsync(await c.SendAsync(req), HttpStatusCode.Created)).GetProperty("id").GetString();
         var detail = await c.GetStringAsync($"/a/{slug}");
         Assert.Contains("img/dot.svg", detail);
-        Assert.Contains("Nová verze", detail);
+        Assert.Contains("Nahradit obsah", detail);
     }
 
     [Theory]

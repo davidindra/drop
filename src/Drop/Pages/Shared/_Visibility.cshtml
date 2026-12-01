@@ -1,0 +1,18 @@
+@model Drop.Pages.VisibilityPicker
+@* Výběr viditelnosti jako tři karty (radio). *@
+<div class="choices" role="radiogroup" aria-label="Kdo to uvidí">
+    @foreach (var (value, title, hint) in new[]
+    {
+        (Visibility.Private, "Jen já", "Nikdo jiný to neuvidí."),
+        (Visibility.Users, "Přihlášení", "Kdokoli s účtem, kdo má odkaz."),
+        (Visibility.Public, "Veřejně", "Kdokoli s odkazem, i bez přihlášení."),
+    })
+    {
+        <label class="choice">
+            <input type="radio" name="visibility" value="@value" checked="@(Model.Value == value)" data-autosubmit="@(Model.AutoSubmit ? "1" : null)">
+            <span class="choice-ic">@Icons.Get(Icons.ForVisibility(value), 20)</span>
+            <span class="choice-t">@title</span>
+            <span class="choice-h">@hint</span>
+        </label>
+    }
+</div>

@@ -1,85 +1,140 @@
-// drop — drobnosti pro webové rozhraní (bez frameworku; CSP povoluje jen tento soubor).
+// drop — chování webového rozhraní (bez frameworku; CSP povoluje jen tento soubor).
 (() => {
   "use strict";
   const csrf = document.querySelector('meta[name="drop-csrf"]')?.content ?? "";
+  const toastEl = document.querySelector(".toast");
+  let toastTimer;
+  const toast = (msg) => {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), 2200);
+  };
 
   // Časy: ISO → místní čas uživatele.
   const fmt = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "medium", timeStyle: "short" });
   for (const t of document.querySelectorAll("time[datetime]")) {
     const d = new Date(t.getAttribute("datetime"));
-    if (!isNaN(d)) { t.textContent = fmt.format(d); t.title = d.toISOString(); }
+    if (!isNaN(d)) { t.textContent = fmt.format(d); t.title = d.toLocaleString("cs-CZ"); }
   }
 
-  // Kopírování odkazů.
+  // Kopírování: z inputu (data-copy="#id") nebo přímo text (data-copy-text).
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = Object.assign(document.createElement("textarea"), { value: text });
+      document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast("Odkaz zkopírován");
+  };
   for (const b of document.querySelectorAll("[data-copy]")) {
-    b.addEventListener("click", async () => {
-      const input = document.querySelector(b.dataset.copy);
-      try { await navigator.clipboard.writeText(input.value); } catch { input.select(); document.execCommand("copy"); }
-      const orig = b.textContent; b.textContent = "Zkopírováno"; setTimeout(() => (b.textContent = orig), 1500);
-    });
+    b.addEventListener("click", () => { const i = document.querySelector(b.dataset.copy); i.select(); copy(i.value); });
   }
+  for (const b of document.querySelectorAll("[data-copy-text]")) {
+    b.addEventListener("click", (e) => { e.preventDefault(); copy(b.dataset.copyText); });
+  }
+  for (const i of document.querySelectorAll(".copyrow input[readonly]")) i.addEventListener("focus", () => i.select());
 
-  // Potvrzení nebezpečných akcí.
+  // Potvrzení nebezpečných akcí, okamžité uložení voleb.
   for (const f of document.querySelectorAll("form[data-confirm]")) {
     f.addEventListener("submit", (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
   }
   for (const c of document.querySelectorAll("[data-autosubmit]")) {
-    c.addEventListener("change", () => c.form.submit());
+    c.addEventListener("change", () => { if (c.value !== "") c.form.requestSubmit(); });
   }
 
-  // Nahrávání: soubory, složky (i přetažením) → multipart na API s CSRF hlavičkou.
-  for (const form of document.querySelectorAll("form.uploader")) setupUploader(form);
+  // Nahrávání.
+  const uploaders = [...document.querySelectorAll("form.uploader")];
+  uploaders.forEach(setupUploader);
+
+  // Přetažení kamkoli na stránku a vložení (Ctrl+V) jde do prvního nahrávače.
+  const main = uploaders[0];
+  if (main) {
+    let depth = 0;
+    const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+    document.addEventListener("dragenter", (e) => { if (hasFiles(e)) { depth++; main.classList.add("dragging"); } });
+    document.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; main.classList.remove("dragging"); } });
+    document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+    document.addEventListener("drop", async (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      main.classList.remove("dragging");
+      main.drop.setFiles(await filesFromDrop(e.dataTransfer));
+    });
+    document.addEventListener("paste", (e) => {
+      if (e.target.closest?.("input, textarea")) return;
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length) main.drop.setFiles(files.map((file) => ({ file, path: file.name || "vlozeno.png" })));
+    });
+  }
 
   function setupUploader(form) {
     const zone = form.querySelector(".dropzone");
-    const picked = form.querySelector(".picked");
-    const summary = form.querySelector(".picked-summary");
-    const list = form.querySelector(".picked-list");
+    const staged = form.querySelector(".staged");
+    const pickFiles = form.querySelector("input[data-pick=files]");
+    const pickFolder = form.querySelector("input[data-pick=folder]");
+    const unpack = form.querySelector(".unpack");
     const submit = form.querySelector("button[type=submit]");
-    const progress = form.querySelector("progress");
+    const submitLabel = form.querySelector(".submit-label");
+    const bar = form.querySelector(".bar");
     const error = form.querySelector(".error");
+    const defaultLabel = submitLabel.textContent;
     let files = []; // { file, path }
 
-    const show = () => {
-      picked.hidden = files.length === 0;
-      submit.disabled = files.length === 0;
-      const total = files.reduce((s, f) => s + f.file.size, 0);
-      summary.textContent = `${files.length} ${files.length === 1 ? "soubor" : files.length < 5 ? "soubory" : "souborů"}, ${size(total)}`;
-      list.replaceChildren(...files.slice(0, 200).map((f) => { const li = document.createElement("li"); li.textContent = f.path; return li; }));
-      if (files.length > 200) { const li = document.createElement("li"); li.textContent = `… a dalších ${files.length - 200}`; list.append(li); }
+    const setFiles = (list) => {
+      files = list;
+      error.hidden = true;
+      render();
+      if (files.length) staged.scrollIntoView({ block: "nearest", behavior: "smooth" });
     };
+    form.drop = { setFiles };
 
-    for (const input of form.querySelectorAll("input[type=file]")) {
+    zone.addEventListener("click", (e) => { if (!e.target.closest("[data-open]")) pickFiles.click(); });
+    zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickFiles.click(); } });
+    form.querySelector("[data-open=folder]").addEventListener("click", (e) => { e.stopPropagation(); pickFolder.click(); });
+    for (const input of [pickFiles, pickFolder]) {
       input.addEventListener("change", () => {
-        files = [...input.files].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+        setFiles([...input.files].map((file) => ({ file, path: file.webkitRelativePath || file.name })));
         input.value = "";
-        show();
       });
     }
-    form.querySelector(".clear").addEventListener("click", () => { files = []; show(); });
+    form.querySelector(".clear").addEventListener("click", () => setFiles([]));
 
-    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
-    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
-    zone.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      zone.classList.remove("over");
-      const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
-      if (entries.length) {
-        files = [];
-        for (const entry of entries) await walk(entry, "", files);
-      } else {
-        files = [...e.dataTransfer.files].map((file) => ({ file, path: file.name }));
-      }
-      show();
-    });
+    // Přetažení přímo na nahrávač (např. „nahradit obsah“ na detailu, když jich je víc).
+    if (form !== uploaders[0]) {
+      zone.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.add("over"); });
+      zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+      zone.addEventListener("drop", async (e) => {
+        e.preventDefault(); e.stopPropagation(); zone.classList.remove("over");
+        setFiles(await filesFromDrop(e.dataTransfer));
+      });
+    }
+
+    function render() {
+      form.classList.toggle("has-files", files.length > 0);
+      staged.hidden = files.length === 0;
+      if (!files.length) return;
+      const d = describe(files);
+      form.querySelector(".staged-ic").innerHTML = icon(d.icon);
+      form.querySelector(".staged-title").textContent = d.title;
+      form.querySelector(".staged-sub").textContent = d.sub;
+      const ul = form.querySelector(".staged-files ul");
+      ul.replaceChildren(...files.slice(0, 300).map((f) => Object.assign(document.createElement("li"), { textContent: `${f.path} (${size(f.file.size)})` })));
+      form.querySelector(".staged-files").hidden = files.length < 2;
+      unpack.hidden = !d.archive;
+      const title = form.querySelector("input[name=title]");
+      if (title) title.placeholder = d.suggestedTitle ? `Doplní se sám: ${d.suggestedTitle}` : "Doplní se sám";
+    }
 
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (!files.length) return;
+      if (!files.length) { pickFiles.click(); return; }
       const fd = new FormData();
       for (const el of form.querySelectorAll("input[name], select[name]")) {
         if (el.type === "file") continue;
-        if (el.type === "checkbox") { if (el.checked) fd.append(el.name, el.value); continue; }
+        if (el.type === "checkbox" || el.type === "radio") { if (el.checked && !el.closest("[hidden]")) fd.append(el.name, el.value); continue; }
         if (el.value) fd.append(el.name, el.value);
       }
       for (const f of files) fd.append("files", f.file, f.path);
@@ -88,25 +143,66 @@
       xhr.open(form.dataset.method, form.dataset.endpoint);
       xhr.setRequestHeader("X-Drop-CSRF", csrf);
       xhr.setRequestHeader("Accept", "application/json");
-      xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) progress.value = (ev.loaded / ev.total) * 100; };
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const pct = Math.round((ev.loaded / ev.total) * 100);
+        bar.firstElementChild.style.width = pct + "%";
+        submitLabel.textContent = pct < 100 ? `Nahrávám… ${pct} %` : "Zpracovávám…";
+      };
       xhr.onload = () => {
         let body = {};
         try { body = JSON.parse(xhr.responseText); } catch {}
         if (xhr.status >= 200 && xhr.status < 300) {
-          location.href = form.dataset.mode === "new" ? "/a/" + body.id : location.pathname;
+          location.href = form.dataset.mode === "new" ? `/a/${body.id}?new=1` : `${location.pathname}?updated=1`;
         } else {
-          fail(body.error || `Chyba ${xhr.status}`);
+          fail(body.error || `Nahrání selhalo (HTTP ${xhr.status}).`);
         }
       };
-      xhr.onerror = () => fail("Spojení selhalo.");
+      xhr.onerror = () => fail("Spojení se serverem selhalo.");
       error.hidden = true;
-      progress.hidden = false;
-      progress.value = 0;
+      bar.hidden = false;
+      bar.firstElementChild.style.width = "0";
       submit.disabled = true;
       xhr.send(fd);
     });
 
-    function fail(msg) { error.textContent = msg; error.hidden = false; progress.hidden = true; submit.disabled = false; }
+    function fail(msg) {
+      error.textContent = msg;
+      error.hidden = false;
+      bar.hidden = true;
+      submit.disabled = false;
+      submitLabel.textContent = defaultLabel;
+    }
+  }
+
+  // Co se z výběru stane (stejná pravidla jako na serveru, jen pro náhled).
+  function describe(files) {
+    const total = files.reduce((s, f) => s + f.file.size, 0);
+    let paths = files.map((f) => f.path.replace(/^\/+/, ""));
+    let root = null;
+    if (paths.length && paths.every((p) => p.includes("/"))) {
+      const first = paths[0].split("/")[0];
+      if (paths.every((p) => p.startsWith(first + "/"))) { root = first; paths = paths.map((p) => p.slice(first.length + 1)); }
+    }
+    const one = files.length === 1;
+    const name = files[0].path.split("/").pop();
+    if (one && /\.(zip|tar\.gz|tgz|tar)$/i.test(name)) {
+      return { icon: "files", title: name, sub: `Archiv · ${size(total)}`, archive: true, suggestedTitle: name };
+    }
+    const index = paths.find((p) => /^index\.html?$/i.test(p));
+    if (index || (one && /\.html?$/i.test(name))) {
+      return { icon: "web", title: "Web", sub: `${count(files.length)} · ${size(total)} · otevře se ${index ?? name}`, suggestedTitle: root ?? (one ? name : "název stránky") };
+    }
+    if (one) return { icon: "file", title: name, sub: `Soubor ke stažení · ${size(total)}`, suggestedTitle: name };
+    return { icon: "files", title: root ?? count(files.length), sub: `${count(files.length)} ke stažení · ${size(total)}`, suggestedTitle: root };
+  }
+
+  async function filesFromDrop(dt) {
+    const entries = [...dt.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+    if (!entries.length) return [...dt.files].map((file) => ({ file, path: file.name }));
+    const out = [];
+    for (const entry of entries) await walk(entry, "", out);
+    return out;
   }
 
   async function walk(entry, prefix, out) {
@@ -123,9 +219,20 @@
     }
   }
 
+  function count(n) { return n === 1 ? "1 soubor" : n < 5 ? `${n} soubory` : `${n} souborů`; }
+
   function size(b) {
     const u = ["B", "kB", "MB", "GB"]; let i = 0;
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
     return (i ? b.toFixed(b < 10 ? 1 : 0).replace(".", ",") : b) + " " + u[i];
+  }
+
+  function icon(name) {
+    const p = {
+      web: "<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M3 9h18'/>",
+      file: "<path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/><path d='M14 3v5h5'/>",
+      files: "<path d='M15 7H8a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10z'/><path d='M15 7v3h3'/><path d='M9 4h6l2 2'/>",
+    }[name];
+    return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   }
 })();

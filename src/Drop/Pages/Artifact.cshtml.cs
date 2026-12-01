@@ -29,7 +29,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls) : PageModel
         A = a;
         CanManage = Access.CanManage(me, a);
         ContentUrl = urls.Root(a.Slug);
-        FileUrl = a.FileCount == 1 && a.EntryPath is not null ? urls.File(a.Slug, a.EntryPath) : null;
+        FileUrl = a.FileCount == 1 && a.EntryPath is not null && a.Kind != Kind.Site ? urls.File(a.Slug, a.EntryPath) : null;
         Files = a.CurrentVersionId is null ? [] : await store.ListFilesAsync(a.CurrentVersionId);
         Versions = await store.ListVersionsAsync(a.Id);
         return Page();

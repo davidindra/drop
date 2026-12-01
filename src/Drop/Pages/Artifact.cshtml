@@ -4,106 +4,127 @@
     var a = Model.A;
     ViewData["Title"] = a.Title;
     var expired = !a.IsLive(Clock.Now());
+    var kindLabel = a.Kind == Kind.Site ? "Web" : a.FileCount == 1 ? "Soubor" : "Soubory";
+    var shareUrl = Model.FileUrl ?? Model.ContentUrl;
 }
-<p class="crumbs"><a href="/">← Artefakty</a></p>
-<div class="art-head">
-    <div>
-        <h1>@a.Title</h1>
-        <p class="muted">
-            @(a.Kind == Kind.Site ? "Web" : "Soubory") · verze @a.VersionNumber · @a.FileCount souborů · @Format.Size(a.TotalSize ?? 0)
-            · autor @a.OwnerName · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
-        </p>
-    </div>
-    <a class="button primary" href="@Model.ContentUrl" target="_blank" rel="noopener">Otevřít ↗</a>
-</div>
+<p class="crumbs"><a href="/">← Moje artefakty</a></p>
 
+@if (Request.Query.ContainsKey("new"))
+{
+    <div class="notice ok">@Icons.Get("check") <span><strong>Nahráno.</strong> Odkaz je připravený, zkopíruj ho a pošli dál.</span></div>
+}
+else if (Request.Query.ContainsKey("updated"))
+{
+    <div class="notice ok">@Icons.Get("check") <span><strong>Nová verze nahrána.</strong> Odkaz zůstal stejný.</span></div>
+}
 @if (expired)
 {
-    <p class="error">Artefakt vypršel a není dostupný.</p>
+    <div class="notice warn">@Icons.Get("clock") <span>Artefakt vypršel a odkaz nefunguje. Prodloužit ho jde níže v Platnosti.</span></div>
 }
 
-<div class="card">
-    <label class="lbl">Odkaz</label>
-    <div class="copyrow">
-        <input readonly value="@Model.ContentUrl" id="url">
-        <button type="button" data-copy="#url">Kopírovat</button>
+<div class="art-head">
+    <span class="art-ic">@Icons.Get(a.Kind == Kind.Site ? "web" : a.FileCount == 1 ? "file" : "files", 26)</span>
+    <div class="art-title">
+        <h1>@a.Title</h1>
+        <p class="muted">@kindLabel · @a.FileCount @(a.FileCount == 1 ? "soubor" : a.FileCount < 5 ? "soubory" : "souborů") · @Format.Size(a.TotalSize ?? 0)
+            · nahrál(a) @a.OwnerName <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
+            @if (a.VersionNumber > 1) { <text> · verze @a.VersionNumber</text> }</p>
     </div>
-    @if (Model.FileUrl is not null)
-    {
-        <label class="lbl">Přímý odkaz na soubor</label>
-        <div class="copyrow">
-            <input readonly value="@Model.FileUrl" id="fileurl">
-            <button type="button" data-copy="#fileurl">Kopírovat</button>
-        </div>
-    }
-    <p class="muted small">Vidí: <span class="vis vis-@a.Visibility">@Visibility.Label(a.Visibility)</span>
-        @if (a.ExpiresAt is not null) { <text> · vyprší <time datetime="@Clock.Iso(a.ExpiresAt.Value)">@Clock.Iso(a.ExpiresAt.Value)</time></text> }</p>
 </div>
+
+<section class="card share">
+    <div class="copyrow">
+        <input readonly value="@shareUrl" id="url" aria-label="Odkaz">
+        <button type="button" class="primary" data-copy="#url">@Icons.Get("copy") Kopírovat odkaz</button>
+        <a class="button" href="@shareUrl" target="_blank" rel="noopener">@Icons.Get("open") Otevřít</a>
+    </div>
+    <p class="muted small share-who">@Icons.Get(Icons.ForVisibility(a.Visibility), 14)
+        @(a.Visibility switch
+        {
+            Visibility.Public => "Odkaz funguje pro kohokoli, i bez přihlášení.",
+            Visibility.Users => "Odkaz funguje pro přihlášené uživatele.",
+            _ => "Odkaz funguje jen pro tebe.",
+        })
+        @if (Model.FileUrl is not null) { <text>Vede přímo na soubor.</text> }
+    </p>
+</section>
 
 @if (Model.CanManage)
 {
-    <div class="card grid2">
-        <form method="post" asp-page-handler="Settings">
-            <label class="lbl" for="title">Název</label>
-            <input id="title" name="title" value="@a.Title" maxlength="200" required>
-            <label class="lbl" for="visibility">Kdo to uvidí</label>
-            <select id="visibility" name="visibility">
-                <option value="private" selected="@(a.Visibility == Visibility.Private)">Jen já</option>
-                <option value="users" selected="@(a.Visibility == Visibility.Users)">Přihlášení uživatelé</option>
-                <option value="public" selected="@(a.Visibility == Visibility.Public)">Veřejně (kdokoli s odkazem)</option>
-            </select>
-            <label class="lbl" for="expires">Platnost</label>
-            <select id="expires" name="expires">
-                <option value="">ponechat</option>
-                <option value="never">bez expirace</option>
+    <section class="card">
+        <h2>Kdo to uvidí</h2>
+        <form method="post" asp-page-handler="Settings" class="autosave">
+            <partial name="_Visibility" model="new VisibilityPicker(a.Visibility, true)" />
+            <noscript><button class="primary">Uložit</button></noscript>
+        </form>
+
+        <h2>Platnost</h2>
+        <form method="post" asp-page-handler="Settings" class="row">
+            <span>@if (a.ExpiresAt is { } ex)
+                  {
+                      <text>@(expired ? "Vypršel" : "Vyprší") <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time>.</text>
+                  }
+                  else
+                  {
+                      <text>Natrvalo.</text>
+                  }</span>
+            <select name="expires" aria-label="Změnit platnost" data-autosubmit="1">
+                <option value="" selected>Změnit…</option>
+                <option value="never">Natrvalo</option>
                 <option value="1d">1 den od teď</option>
                 <option value="7d">7 dní od teď</option>
                 <option value="30d">30 dní od teď</option>
             </select>
-            <button class="primary">Uložit</button>
         </form>
-        <div>
-            <label class="lbl">Nová verze (odkaz zůstane stejný)</label>
-            <partial name="_Upload" model="@UploadWidget.Version(a.Slug)" />
-        </div>
-    </div>
+
+        <details class="rename">
+            <summary>@Icons.Get("edit", 16) Přejmenovat</summary>
+            <form method="post" asp-page-handler="Settings" class="row">
+                <input name="title" value="@a.Title" maxlength="200" required aria-label="Název">
+                <button class="primary">Uložit název</button>
+            </form>
+        </details>
+    </section>
+
+    <section class="card">
+        <h2>Nahradit obsah</h2>
+        <partial name="_Upload" model="@UploadWidget.Version(a.Slug)" />
+    </section>
 }
 
-<h2>Soubory</h2>
-<table class="list">
-    <thead><tr><th>Cesta</th><th>Typ</th><th class="r">Velikost</th></tr></thead>
-    <tbody>
-    @foreach (var f in Model.Files)
-    {
-        <tr>
-            <td><a href="@Model.Urls.File(a.Slug, f.Path)" target="_blank" rel="noopener">@f.Path</a>@if (f.Path == a.EntryPath) { <span class="badge">vstup</span> }</td>
-            <td class="muted small">@f.ContentType.Split(';')[0]</td>
-            <td class="r">@Format.Size(f.Size)</td>
-        </tr>
-    }
-    </tbody>
-</table>
+<section class="card">
+    <h2>@(Model.Files.Count == 1 ? "Soubor" : $"Soubory ({Model.Files.Count})")</h2>
+    <ul class="files">
+        @foreach (var f in Model.Files)
+        {
+            <li>
+                <a href="@Model.Urls.File(a.Slug, f.Path)" target="_blank" rel="noopener">@f.Path</a>
+                @if (f.Path == a.EntryPath && a.Kind == Kind.Site) { <span class="badge">úvodní stránka</span> }
+                <span class="muted small">@Format.Size(f.Size)</span>
+            </li>
+        }
+    </ul>
+</section>
 
-<h2>Verze</h2>
-<table class="list">
-    <thead><tr><th>#</th><th>Nahráno</th><th>Odkud</th><th class="r">Souborů</th><th class="r">Velikost</th></tr></thead>
-    <tbody>
-    @foreach (var v in Model.Versions)
-    {
-        <tr class="@(v.Id == a.CurrentVersionId ? "current" : "")">
-            <td>@v.Number</td>
-            <td><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time></td>
-            <td>@v.CreatedVia</td>
-            <td class="r">@v.FileCount</td>
-            <td class="r">@Format.Size(v.TotalSize)</td>
-        </tr>
-    }
-    </tbody>
-</table>
+@if (Model.Versions.Count > 1)
+{
+    <details class="card">
+        <summary><h2>Historie verzí (@Model.Versions.Count)</h2></summary>
+        <ul class="files">
+            @foreach (var v in Model.Versions)
+            {
+                <li>
+                    <span>Verze @v.Number@(v.Id == a.CurrentVersionId ? " (aktuální)" : "")</span>
+                    <span class="muted small"><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time> · @v.FileCount soub. · @Format.Size(v.TotalSize) · @(v.CreatedVia == "api" ? "přes API" : "z webu")</span>
+                </li>
+            }
+        </ul>
+    </details>
+}
 
 @if (Model.CanManage)
 {
-    <form method="post" asp-page-handler="Delete" class="danger" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
-        <button class="danger">Smazat artefakt</button>
+    <form method="post" asp-page-handler="Delete" class="danger-zone" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
+        <button class="danger">@Icons.Get("trash", 16) Smazat artefakt</button>
     </form>
 }

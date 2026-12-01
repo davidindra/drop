@@ -3,6 +3,8 @@
 @{
     var me = CurrentUser.From(User);
     var csrf = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+    var path = Context.Request.Path.Value ?? "/";
+    string Active(bool on) => on ? "active" : "";
 }
 <!doctype html>
 <html lang="cs">
@@ -16,24 +18,29 @@
 </head>
 <body>
 <header class="top">
-    <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>drop</a>
-    @if (me is not null)
-    {
-        <nav>
-            <a href="/">Artefakty</a>
-            <a href="/tokens">API tokeny</a>
-            <span class="who" title="@(me.IsAdmin ? "správce" : "uživatel")">@me.Name@(me.IsAdmin ? " ★" : "")</span>
-            <form method="post" action="/logout" class="inline"><button class="link">Odhlásit</button></form>
-        </nav>
-    }
+    <div class="top-in">
+        <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>drop</a>
+        @if (me is not null)
+        {
+            <nav>
+                <a href="/" class="@Active(path == "/" || path.StartsWith("/a/"))">Artefakty</a>
+                <a href="/tokens" class="@Active(path.StartsWith("/tokens"))">API tokeny</a>
+            </nav>
+            <div class="me">
+                <span class="who">@me.Name@if (me.IsAdmin) { <span class="badge">správce</span> }</span>
+                <form method="post" action="/logout" class="inline"><button class="link">Odhlásit</button></form>
+            </div>
+        }
+    </div>
 </header>
 @if (Options.DevAuth)
 {
-    <div class="devbar">Vývojový režim: přihlášení bez ověření (DROP_DEV_AUTH)</div>
+    <div class="devbar">Vývojový režim: přihlášení bez ověření</div>
 }
 <main>
     @RenderBody()
 </main>
+<div class="toast" role="status" aria-live="polite" hidden></div>
 <script src="~/app.js" asp-append-version="true"></script>
 </body>
 </html>
