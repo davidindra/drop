@@ -104,6 +104,7 @@ public sealed class DropTests
         var html = await view.Content.ReadAsStringAsync();
         Assert.Contains($"<iframe class=\"vframe\" src=\"{content}\"", html);
         Assert.DoesNotContain("allow-top-navigation", html);
+        Assert.DoesNotContain("class=\"foot\"", html);                    // no footer in the viewer
         Assert.Contains("frame-src 'self' https://*.content.test", view.Headers.GetValues("Content-Security-Policy").Single());
 
         // a direct navigation to the content goes to the viewer, also with a path in the artifact
@@ -703,6 +704,8 @@ public sealed class DropTests
         Assert.Contains(">admin<", home);
         Assert.Contains("API tokens", await c.GetStringAsync("/tokens"));
         Assert.Contains("New tag", await c.GetStringAsync("/tags"));
+        Assert.Contains($"drop {AppInfo.Version}", home);                 // the footer with the version
+        Assert.Contains("https://github.com/davidindra/drop", home);
 
         // the admin overview: only for admins
         var admin = await c.GetStringAsync("/admin");

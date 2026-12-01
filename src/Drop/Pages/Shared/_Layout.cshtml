@@ -51,6 +51,9 @@
 <main>
     @RenderBody()
 </main>
+<footer class="foot">
+    drop @AppInfo.Version@if (AppInfo.Commit is { } commit) { <text> (<a href="@AppInfo.Repository/commit/@commit">@commit[..7]</a>)</text> } · <a href="@AppInfo.Repository">GitHub</a>
+</footer>
 <div class="toast" role="status" aria-live="polite" hidden></div>
 <script src="~/app.js" asp-append-version="true"></script>
 </body>

@@ -328,3 +328,7 @@ table.grid .r { text-align: right; }
 .taglist-edit form { margin-top: .6rem; }
 .menu-panel .tags-edit { display: flex; gap: .4rem; }
 .menu-panel .tags-edit input { flex: 1; min-width: 0; }
+
+/* footer (not in the viewer /v/) */
+.foot { max-width: 860px; margin: 0 auto; padding: 0 1rem 2rem; text-align: center; font-size: .75rem; color: var(--muted); }
+.foot a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); }
