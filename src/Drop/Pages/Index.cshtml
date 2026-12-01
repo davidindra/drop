@@ -40,7 +40,7 @@ else
         <p class="filter">@T["Filter:"]
             @foreach (var tg in Model.Tags)
             {
-                <a class="tag on" href="@Model.FilterUrl(remove: tg)" title="@T["Remove the filter"]">@tg ✕</a>
+                <a class="tag on" href="@Model.FilterUrl(remove: tg)" title="@(Model.TagTitle(tg) is { } d ? d + " · " : "")@T["Remove the filter"]">@tg ✕</a>
             }
             <a class="small" href="/tags">@T["All tags"]</a>
         </p>
@@ -84,7 +84,7 @@ else
                         <span class="item-tags">
                             @foreach (var tg in a.Tags)
                             {
-                                <a class="tag" href="@Model.FilterUrl(add: tg)">@tg</a>
+                                <a class="tag" href="@Model.FilterUrl(add: tg)" title="@Model.TagTitle(tg)">@tg</a>
                             }
                         </span>
                     }

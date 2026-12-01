@@ -512,6 +512,13 @@ public sealed class DropTests
         Assert.Equal(["report"], patched.GetProperty("tags").EnumerateArray().Select(x => x.GetString()).ToArray());
         await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, "/api/v1/tags/report", alice,
             JsonContent.Create(new { description = "Reports" }))), HttpStatusCode.OK);
+
+        // the web pages show the description as the tooltip of the tag badge
+        var web = app.Client();
+        await TestApp.LoginAsync(web, "alice");
+        Assert.Contains("title=\"Reports\">report</a>", await web.GetStringAsync("/"));
+        Assert.Contains("title=\"Reports\">report</a>", await web.GetStringAsync($"/a/{slug}"));
+
         Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(TestApp.Request(HttpMethod.Delete, "/api/v1/tags/report", alice))).StatusCode);
         Assert.Equal(0, await Count("?tag=report", alice));
         Assert.Equal(HttpStatusCode.BadRequest, (await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/tags", alice,

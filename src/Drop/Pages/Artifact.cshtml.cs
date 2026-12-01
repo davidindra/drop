@@ -21,6 +21,12 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
     public FrameInfo? Frame { get; private set; }
     public IReadOnlyList<(string Day, long Views)> ViewDays { get; private set; } = [];
     public long ViewTotal { get; private set; }
+
+    /// <summary>The descriptions of the own tags, for the tooltip of a tag badge.</summary>
+    public IReadOnlyDictionary<string, string> TagDescriptions { get; private set; } = new Dictionary<string, string>();
+
+    /// <summary>The tooltip of a tag badge: the description, or null if the tag has none.</summary>
+    public string? TagTitle(string tag) => TagDescriptions.TryGetValue(tag, out var d) && d.Length > 0 ? d : null;
     public string? FileUrl { get; private set; }
     public ContentUrls Urls => urls;
 
@@ -42,6 +48,10 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         Files = a.CurrentVersionId is null ? [] : await store.ListFilesAsync(a.CurrentVersionId);
         Versions = await store.ListVersionsAsync(a.Id);
         (ViewDays, ViewTotal) = await store.ViewsAsync(a.Id);
+        if (IsOwner && a.Tags.Count > 0)
+        {
+            TagDescriptions = (await store.ListTagsAsync(me.Id)).ToDictionary(t => t.Name, t => t.Description, StringComparer.OrdinalIgnoreCase);
+        }
         Frame = a.Kind == Kind.Site && a.IsLive(Clock.Now()) && a.CurrentVersionId is not null ? await frames.BuildAsync(a, me, null) : null;
         return Page();
     }

@@ -14,6 +14,12 @@ public sealed class IndexModel(Store store) : PageModel
     /// <summary>The tag filter (all tags must match). Tags are private, thus the filter finds only own artifacts.</summary>
     public IReadOnlyList<string> Tags { get; private set; } = [];
 
+    /// <summary>The descriptions of the own tags, for the tooltip of a tag badge.</summary>
+    public IReadOnlyDictionary<string, string> TagDescriptions { get; private set; } = new Dictionary<string, string>();
+
+    /// <summary>The tooltip of a tag badge: the description, or null if the tag has none.</summary>
+    public string? TagTitle(string tag) => TagDescriptions.TryGetValue(tag, out var d) && d.Length > 0 ? d : null;
+
     public async Task OnGetAsync(bool all = false, string? q = null, string[]? tag = null)
     {
         Me = CurrentUser.From(User);
@@ -26,6 +32,7 @@ public sealed class IndexModel(Store store) : PageModel
         All = all && Me.IsAdmin && Tags.Count == 0;
         Q = q;
         Artifacts = await store.ListArtifactsAsync(All ? null : Me.Id, q, Tags);
+        TagDescriptions = (await store.ListTagsAsync(Me.Id)).ToDictionary(t => t.Name, t => t.Description, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>The URL of the list with the current filter, changed by one tag.</summary>
