@@ -1,0 +1,52 @@
+@model Drop.Pages.SettingsMenu
+@{
+    var a = Model.A;
+    var expired = !a.IsLive(Clock.Now());
+    var back = Model.InViewer ? $"/v/{a.Slug}" : null;
+}
+@* Nastavení artefaktu pod ozubeným kolečkem (detail /a/ i prohlížeč /v/). *@
+<details class="menu" data-menu>
+    <summary class="icon-btn" title="Nastavení" aria-label="Nastavení">@Icons.Get("settings", 20)</summary>
+    <div class="menu-panel">
+        <h3>Kdo to uvidí</h3>
+        <form method="post" asp-page="/Artifact" asp-page-handler="Settings" asp-route-slug="@a.Slug">
+            <input type="hidden" name="returnTo" value="@back">
+            <partial name="_Visibility" model="new VisibilityPicker(a.Visibility, true)" />
+            <noscript><button class="primary">Uložit</button></noscript>
+        </form>
+
+        <h3>Platnost</h3>
+        <form method="post" asp-page="/Artifact" asp-page-handler="Settings" asp-route-slug="@a.Slug" class="expiry">
+            <input type="hidden" name="returnTo" value="@back">
+            <span class="muted small">@if (a.ExpiresAt is { } ex)
+                  {
+                      <text>@(expired ? "Vypršel" : "Vyprší") <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text>
+                  }
+                  else
+                  {
+                      <text>Natrvalo</text>
+                  }</span>
+            <select name="expires" aria-label="Změnit platnost" data-autosubmit="1">
+                <option value="" selected>Změnit…</option>
+                <option value="never">Natrvalo</option>
+                <option value="1d">1 den od teď</option>
+                <option value="7d">7 dní od teď</option>
+                <option value="30d">30 dní od teď</option>
+            </select>
+        </form>
+
+        <div class="menu-sep"></div>
+        @if (Model.InViewer)
+        {
+            <a class="menu-item" href="/a/@a.Slug?replace=1">@Icons.Get("upload", 16) Nahrát novou verzi…</a>
+            <a class="menu-item" href="/a/@a.Slug">@Icons.Get("files", 16) Podrobnosti a soubory</a>
+        }
+        else
+        {
+            <button type="button" class="menu-item" data-reveal="#replace">@Icons.Get("upload", 16) Nahrát novou verzi…</button>
+        }
+        <form method="post" asp-page="/Artifact" asp-page-handler="Delete" asp-route-slug="@a.Slug" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
+            <button class="menu-item danger">@Icons.Get("trash", 16) Smazat artefakt</button>
+        </form>
+    </div>
+</details>

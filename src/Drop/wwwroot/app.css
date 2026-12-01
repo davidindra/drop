@@ -218,3 +218,6 @@ body.viewer { height: 100vh; height: 100dvh; display: flex; flex-direction: colu
 .preview iframe { display: block; width: 100%; height: clamp(320px, 62vh, 760px); border: 0; }
 details.card > summary::-webkit-details-marker { display: none; }
 @media (max-width: 640px) { .art-head { flex-wrap: wrap; } .art-actions { margin-left: auto; } }
+.vbar .menu-panel { top: calc(100% + 10px); }
+.vbar .menu > summary { padding: .4rem; }
+a.menu-item:hover { text-decoration: none; }

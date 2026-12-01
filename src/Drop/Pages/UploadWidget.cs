@@ -8,3 +8,5 @@ public sealed record UploadWidget(string Endpoint, string Method, string Mode)
 }
 
 public sealed record VisibilityPicker(string Value, bool AutoSubmit);
+
+public sealed record SettingsMenu(Data.ArtifactRow A, bool InViewer);

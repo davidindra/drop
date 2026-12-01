@@ -39,13 +39,14 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSettingsAsync(string slug, string? title, string? visibility, string? expires)
+    public async Task<IActionResult> OnPostSettingsAsync(string slug, string? title, string? visibility, string? expires, string? returnTo)
     {
         var me = CurrentUser.Require(HttpContext);
         var a = await DropApi.LoadManageableAsync(store, slug, me);
         await DropApi.ApplyPatchAsync(store, me, a,
             new PatchArtifactRequest(title, visibility, null, null, string.IsNullOrEmpty(expires) ? null : expires));
-        return Redirect($"/a/{slug}");
+        // z prohlížeče /v/ zpět do prohlížeče (jen lokální cesta tohoto artefaktu)
+        return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(string slug)

@@ -30,7 +30,7 @@
         <button type="button" class="icon-btn" data-fullscreen title="Celá obrazovka">@Icons.Get("expand")</button>
         @if (Model.CanManage)
         {
-            <a class="icon-btn" href="/a/@a.Slug" title="Spravovat">@Icons.Get("settings")<span class="lbl-wide">Spravovat</span></a>
+            <partial name="_SettingsMenu" model="new SettingsMenu(a, true)" />
         }
         else if (Model.Me is null)
         {

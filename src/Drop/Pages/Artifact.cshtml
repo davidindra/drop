@@ -49,41 +49,7 @@ else if (Request.Query.ContainsKey("updated"))
         <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
         @if (Model.CanManage)
         {
-            <details class="menu" data-menu>
-                <summary class="icon-btn" title="Nastavení" aria-label="Nastavení">@Icons.Get("settings", 20)</summary>
-                <div class="menu-panel">
-                    <h3>Kdo to uvidí</h3>
-                    <form method="post" asp-page-handler="Settings">
-                        <partial name="_Visibility" model="new VisibilityPicker(a.Visibility, true)" />
-                        <noscript><button class="primary">Uložit</button></noscript>
-                    </form>
-
-                    <h3>Platnost</h3>
-                    <form method="post" asp-page-handler="Settings" class="expiry">
-                        <span class="muted small">@if (a.ExpiresAt is { } ex)
-                              {
-                                  <text>@(expired ? "Vypršel" : "Vyprší") <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text>
-                              }
-                              else
-                              {
-                                  <text>Natrvalo</text>
-                              }</span>
-                        <select name="expires" aria-label="Změnit platnost" data-autosubmit="1">
-                            <option value="" selected>Změnit…</option>
-                            <option value="never">Natrvalo</option>
-                            <option value="1d">1 den od teď</option>
-                            <option value="7d">7 dní od teď</option>
-                            <option value="30d">30 dní od teď</option>
-                        </select>
-                    </form>
-
-                    <div class="menu-sep"></div>
-                    <button type="button" class="menu-item" data-reveal="#replace">@Icons.Get("upload", 16) Nahrát novou verzi…</button>
-                    <form method="post" asp-page-handler="Delete" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
-                        <button class="menu-item danger">@Icons.Get("trash", 16) Smazat artefakt</button>
-                    </form>
-                </div>
-            </details>
+            <partial name="_SettingsMenu" model="new SettingsMenu(a, false)" />
         }
     </div>
 </div>
@@ -110,7 +76,7 @@ else if (Request.Query.ContainsKey("updated"))
 
 @if (Model.CanManage)
 {
-    <section class="card" id="replace" data-revealable hidden>
+    <section class="card" id="replace" data-revealable hidden="@(!Request.Query.ContainsKey("replace"))">
         <div class="card-head">
             <h2>Nahrát novou verzi</h2>
             <button type="button" class="icon-btn" data-hide="#replace" aria-label="Zavřít">✕</button>

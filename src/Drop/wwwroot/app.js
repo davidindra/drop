@@ -51,6 +51,8 @@
   for (const m of document.querySelectorAll("details[data-menu]")) {
     document.addEventListener("click", (e) => { if (m.open && !m.contains(e.target)) m.open = false; });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") m.open = false; });
+    // klik do iframu s obsahem se do dokumentu nepropíše, jen okno ztratí fokus
+    window.addEventListener("blur", () => { if (document.activeElement?.tagName === "IFRAME") m.open = false; });
   }
   // Skryté sekce (nahrání nové verze): data-reveal ukáže, data-hide schová.
   const reveal = (sel) => {
