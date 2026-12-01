@@ -261,11 +261,12 @@ obsah `*.dropcontent.davidindra.cz`. Cíl: vlastní drop na `drop.davidindra.cz`
 Stav 2026-12-01: body 1–7 hotové (drop-app na homelabu, port 33089; 3 artefakty převedené, mapa
 v `projects/artifact-server/migrace-odkazy.json` v devenvu personal; nový příkaz `drop`).
 
-8. **úklid** po týdnu klidu:
+8. **úklid** (proveden hned, staré odkazy se neřeší):
    - homelab: zastavit a odstranit artifact-server (`hl stop drop`, `~/homelab/drop/`), zálohu dat ponechat
    - NPM: smazat proxy host `drop.indrovi.cz`
    - DNS: smazat `drop.indrovi.cz` (a `dropcontent.indrovi.cz`, pokud vznikl)
    - Authentik, provider `drop-oidc`: odebrat redirect `drop.indrovi.cz`, vrátit výchozí scope
      mapping `email` (vlastní mapping s `email_verified: True` nový drop nepotřebuje) a smazat ho
-   - devenv: `projects/artifact-server/`, `services/drop.toml.presunuto-na-homelab`,
-     `.envcreds/drop.env`, `.envcreds/drop-apikey`, řádek v `CLAUDE.md`
+   - ✅ devenv personal: `projects/artifact-server/`, `services/drop.toml.presunuto-na-homelab`,
+     `.envcreds/drop.env`, `.envcreds/drop-apikey`, starý CLI a klíč, řádek v `CLAUDE.md` (2026-12-01)
+   - ostatní devenvy: nový příkaz `drop` (`tools/drop`) a vlastní token místo artifact-server CLI
