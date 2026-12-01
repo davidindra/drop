@@ -131,7 +131,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
         var boundary = HeaderUtilities.RemoveQuotes(MediaTypeHeaderValue.Parse(request.ContentType).Boundary).Value;
         if (string.IsNullOrEmpty(boundary))
         {
-            throw new DropException(400, "multipart/form-data bez boundary.");
+            throw new DropException(400, "The multipart/form-data request has no boundary.");
         }
 
         var reader = new MultipartReader(boundary, request.Body);

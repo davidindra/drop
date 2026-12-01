@@ -207,6 +207,7 @@
     "The link works for signed-in users.": "Odkaz funguje pro přihlášené uživatele.",
     "The link works only for you.": "Odkaz funguje jen pro tebe.",
     "The maintenance removed {0} artifacts and {1} files ({2}).": "Údržba odstranila {0} artefaktů a {1} souborů ({2}).",
+    "The multipart/form-data request has no boundary.": "Požadavek multipart/form-data nemá boundary.",
     "The new version is uploaded.": "Nová verze nahrána.",
     "the page title": "název stránky",
     "The path \"{0}\" is not permitted (it contains ..).": "Nepovolená cesta „{0}“ (obsahuje ..).",
