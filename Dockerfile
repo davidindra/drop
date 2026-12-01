@@ -10,7 +10,8 @@ RUN dotnet publish src/Drop/Drop.csproj -c Release -o /app --no-restore /p:UseAp
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled
 WORKDIR /app
 COPY --from=build /app .
-# Prázdný /data patřící uživateli aplikace (chiseled image nemá shell na mkdir/chown).
+# Make an empty /data directory that the application user owns.
+# The chiseled image has no shell, thus mkdir and chown are not possible in it.
 COPY --from=build --chown=1654:1654 /data-empty /data
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DROP_DATA=/data

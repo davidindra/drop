@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Reject a commit message that contains Czech text (see CLAUDE.md).
+exec "$(git rev-parse --show-toplevel)/tools/check-english" --message "$1"

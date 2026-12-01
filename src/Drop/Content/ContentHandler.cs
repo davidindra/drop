@@ -11,10 +11,10 @@ using ContentDispositionHeaderValue = Microsoft.Net.Http.Headers.ContentDisposit
 namespace Drop.Content;
 
 /// <summary>
-/// Předání oprávnění z aplikace na obsah: aplikace vydá krátkodobý podepsaný grant, obsah z něj
-/// nastaví cookie platnou jen pro daný artefakt (jeho subdoménu, nebo jeho cestu).
+/// Transfers the access from the application to the content. The application issues a short-lived
+/// signed grant. The content then sets a cookie that is valid only for that artifact (its subdomain or its path).
 /// </summary>
-public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, ContentUrls urls)
+public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, ContentUrls urls, Localization.Text t)
 {
     public const string AuthPath = "/__drop/auth";
     private static readonly TimeSpan GrantLifetime = TimeSpan.FromSeconds(60);
@@ -29,8 +29,8 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
         urls.Root(slug) + AuthPath[1..] + "?t=" + Uri.EscapeDataString(IssueGrant(slug, userId)) + "&r=" + Uri.EscapeDataString(SafeReturn(returnPath));
 
     /// <summary>
-    /// Prohlížeč přijme Secure cookie jen v „secure contextu“ (HTTPS nebo localhost). Rozhoduje
-    /// skutečný požadavek, ne konfigurace: jinak by cookie zahodil a vznikla by smyčka přesměrování.
+    /// A browser accepts a Secure cookie only in a secure context (HTTPS or localhost). The real request
+    /// decides, not the configuration. Else the browser ignores the cookie and a redirect loop occurs.
     /// </summary>
     private static bool Secure(HttpRequest r) => r.IsHttps || DropOptions.IsLoopbackHost(r.Host.Host);
 
@@ -39,11 +39,11 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
         : $"drop-v-{slug}";
 
     /// <summary>
-    /// Obsah se zobrazuje v iframu prohlížeče aplikace a v režimu Path navíc v CSP sandboxu
-    /// (opaque origin), takže jeho požadavky můžou být pro prohlížeč cross-site. Cookie proto
-    /// potřebuje SameSite=None (a tím Secure) a Partitioned (CHIPS), aby ji neblokovalo omezení
-    /// cookies třetích stran. Cookie jen čte jeden artefakt, CSRF tu nehrozí. Bez secure contextu
-    /// zbývá Lax: stránka se načte, podzdroje soukromého artefaktu ne.
+    /// The content shows in an iframe of the viewer, and in Path mode also in a CSP sandbox (opaque
+    /// origin). Thus the browser can treat its requests as cross-site. The cookie must have SameSite=None
+    /// (thus Secure) and Partitioned (CHIPS), else the third-party cookie rules block it. The cookie only
+    /// gives read access to one artifact, thus there is no CSRF risk. Without a secure context, only Lax
+    /// is possible: the page loads, but the subresources of a private artifact do not.
     /// </summary>
     private CookieOptions CookieOptions(HttpRequest r, string slug)
     {
@@ -57,8 +57,8 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
             MaxAge = CookieLifetime,
             IsEssential = true,
         };
-        // Partitioned jen u subdomén (iframe jiného originu, případně jiné domény). V režimu Path by
-        // sandboxovaná stránka (opaque origin) padla do jiného oddílu a cookie by se jí neposlala.
+        // Use Partitioned only for subdomains (an iframe of a different origin or domain). In Path mode, the
+        // sandboxed page (opaque origin) uses a different partition, and the browser does not send the cookie.
         if (secure && o.ContentMode == ContentMode.Subdomain)
         {
             c.Extensions.Add("Partitioned");
@@ -67,7 +67,7 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
         return c;
     }
 
-    /// <summary>ID uživatele z cookie obsahu, pokud je platná pro tento artefakt.</summary>
+    /// <summary>The user ID from the content cookie, if the cookie is valid for this artifact.</summary>
     public string? ReadCookie(HttpContext ctx, string slug)
     {
         var value = ctx.Request.Cookies[CookieName(ctx.Request, slug)];
@@ -96,14 +96,14 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
-            await ContentHandler.WriteTextAsync(ctx, 400, "Odkaz pro přístup je neplatný nebo prošlý. Otevři artefakt znovu.");
+            await ContentHandler.WriteTextAsync(ctx, 400, t["The access link is not valid or it has expired. Open the artifact again."]);
             return;
         }
 
         var parts = payload.Split('|', 2);
         if (parts.Length != 2 || parts[0] != slug)
         {
-            await ContentHandler.WriteTextAsync(ctx, 400, "Odkaz pro přístup patří jinému artefaktu.");
+            await ContentHandler.WriteTextAsync(ctx, 400, t["The access link is for a different artifact."]);
             return;
         }
 
@@ -111,14 +111,14 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
         ctx.Response.Redirect(urls.Root(slug) + SafeReturn(ctx.Request.Query["r"].ToString()).TrimStart('/'));
     }
 
-    /// <summary>Návratová cesta smí být jen relativní uvnitř artefaktu.</summary>
+    /// <summary>The return path must be a relative path in the artifact.</summary>
     public static string SafeReturn(string? r) =>
         string.IsNullOrEmpty(r) || r[0] != '/' || r.StartsWith("//", StringComparison.Ordinal) || r.Contains('\\') ? "/" : r;
 }
 
-/// <summary>Obsluha požadavků na obsah artefaktů (vlastní větev pipeline, mimo aplikaci).</summary>
+/// <summary>Serves the requests for the artifact content (a separate pipeline branch, outside of the application).</summary>
 public sealed class ContentHandler(
-    DropOptions o, ContentUrls urls, ContentAuth auth, Store store, BlobStore blobs, TokenService tokens)
+    DropOptions o, ContentUrls urls, ContentAuth auth, Store store, BlobStore blobs, TokenService tokens, Localization.Text t)
 {
     private const string Sandbox =
         "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation";
@@ -131,7 +131,7 @@ public sealed class ContentHandler(
 
         if (m.Slug is null)
         {
-            await WriteTextAsync(ctx, 404, "Nenalezeno.");
+            await WriteTextAsync(ctx, 404, t["Not found."]);
             return;
         }
 
@@ -144,7 +144,7 @@ public sealed class ContentHandler(
 
         if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method))
         {
-            await WriteTextAsync(ctx, 405, "Obsah artefaktu je jen ke čtení.");
+            await WriteTextAsync(ctx, 405, t["The artifact content is read-only."]);
             return;
         }
 
@@ -154,10 +154,10 @@ public sealed class ContentHandler(
             return;
         }
 
-        // Obsah smí být vložený jen do prohlížeče dropu.
+        // Only the drop viewer can embed the content.
         h.ContentSecurityPolicy = "frame-ancestors " + urls.FrameAncestors();
 
-        // Přímé otevření v prohlížeči (ne v iframu, ne podzdroj, ne curl) → prohlížeč s lištou.
+        // A direct navigation in the browser (not an iframe, not a subresource, not curl): go to the viewer with the bar.
         var download = ctx.Request.Query.ContainsKey("download");
         if (!download && IsTopLevelNavigation(ctx.Request))
         {
@@ -169,7 +169,7 @@ public sealed class ContentHandler(
         var artifact = await store.GetArtifactBySlugAsync(m.Slug);
         if (artifact is null || !artifact.IsLive(Clock.Now()) || artifact.CurrentVersionId is null)
         {
-            await WriteTextAsync(ctx, 404, "Artefakt neexistuje, byl smazán, nebo vypršel.");
+            await WriteTextAsync(ctx, 404, t["The artifact does not exist, or it was deleted, or it has expired."]);
             return;
         }
 
@@ -180,7 +180,7 @@ public sealed class ContentHandler(
             {
                 if (TokenService.FromHeader(ctx.Request) is not null)
                 {
-                    await WriteTextAsync(ctx, 401, "Neplatný API token.");
+                    await WriteTextAsync(ctx, 401, t["The API token is not valid."]);
                     return;
                 }
 
@@ -190,7 +190,7 @@ public sealed class ContentHandler(
 
             if (!Access.CanView(viewer, artifact))
             {
-                await WriteTextAsync(ctx, 403, "K tomuto artefaktu nemáš přístup.");
+                await WriteTextAsync(ctx, 403, t["You do not have access to this artifact."]);
                 return;
             }
 
@@ -204,7 +204,7 @@ public sealed class ContentHandler(
         await ServeAsync(ctx, artifact, m.Rest);
     }
 
-    /// <summary>Navigace hlavního okna (Fetch Metadata). Prohlížeče bez těchto hlaviček a API klienti se nepřesměrují.</summary>
+    /// <summary>A navigation of the main window (Fetch Metadata). Browsers without these headers and API clients get no redirect.</summary>
     public static bool IsTopLevelNavigation(HttpRequest r) =>
         r.Headers["Sec-Fetch-Dest"] == "document" && r.Headers["Sec-Fetch-Mode"] == "navigate";
 
@@ -278,7 +278,7 @@ public sealed class ContentHandler(
                 return;
             }
 
-            await WriteTextAsync(ctx, 404, "Soubor v artefaktu není.");
+            await WriteTextAsync(ctx, 404, t["The artifact does not contain this file."]);
             return;
         }
 
@@ -320,18 +320,18 @@ public sealed class ContentHandler(
 
         var sb = new StringBuilder();
         var title = WebUtility.HtmlEncode(a.Title);
-        sb.Append("<!doctype html><html lang=\"cs\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+        sb.Append("<!doctype html><html lang=\"").Append(t.Lang).Append("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
           .Append("<title>").Append(title).Append("</title><style>")
           .Append("body{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d2330;background:#fff}")
           .Append("@media(prefers-color-scheme:dark){body{color:#e4e8f0;background:#14171d}a{color:#8ab4ff}td{border-color:#2a2f3a!important}}")
           .Append("table{width:100%;border-collapse:collapse}td{padding:.4rem .5rem;border-bottom:1px solid #e3e6ec}td.s{text-align:right;white-space:nowrap;color:#7a8394}")
           .Append("h1{font-size:1.3rem}p{color:#7a8394}</style></head><body>")
-          .Append("<h1>").Append(title).Append("</h1><p>").Append(files.Count).Append(" souborů · ").Append(Format.Size(files.Sum(f => f.Size))).Append("</p><table>");
+          .Append("<h1>").Append(title).Append("</h1><p>").Append(t.Plural(files.Count, "{0} file", "{0} files")).Append(" · ").Append(t.Size(files.Sum(f => f.Size))).Append("</p><table>");
         foreach (var f in files)
         {
-            // nová karta: soubor (např. PDF) se otevře v prohlížeči /v/ bez sandboxu výpisu
+            // a new tab: the file (for example a PDF) opens in the viewer /v/ without the sandbox of the listing
             sb.Append("<tr><td><a target=\"_blank\" rel=\"noopener\" href=\"").Append(WebUtility.HtmlEncode(ContentUrls.EscapePath(f.Path))).Append("\">")
-              .Append(WebUtility.HtmlEncode(f.Path)).Append("</a></td><td class=\"s\">").Append(Format.Size(f.Size)).Append("</td></tr>");
+              .Append(WebUtility.HtmlEncode(f.Path)).Append("</a></td><td class=\"s\">").Append(t.Size(f.Size)).Append("</td></tr>");
         }
 
         sb.Append("</table></body></html>");
@@ -349,7 +349,7 @@ public sealed class ContentHandler(
 
 public static class Format
 {
-    public static string Size(long bytes)
+    public static string Size(long bytes, bool decimalComma = false)
     {
         string[] units = ["B", "kB", "MB", "GB", "TB"];
         double v = bytes;
@@ -360,6 +360,6 @@ public static class Format
             i++;
         }
 
-        return i == 0 ? $"{bytes} B" : v.ToString(v < 10 ? "0.0" : "0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + " " + units[i];
+        return i == 0 ? $"{bytes} B" : v.ToString(v < 10 ? "0.0" : "0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', decimalComma ? ',' : '.') + " " + units[i];
     }
 }

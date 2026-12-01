@@ -3,30 +3,31 @@ using System.Text.RegularExpressions;
 
 namespace Drop.Config;
 
-/// <summary>Kde se servíruje obsah artefaktů.</summary>
+/// <summary>Where the application serves the content of the artifacts.</summary>
 public enum ContentMode
 {
-    /// <summary>Každý artefakt na vlastní subdoméně <c>&lt;slug&gt;.&lt;content-domain&gt;</c> (doporučeno).</summary>
+    /// <summary>Each artifact on its own subdomain <c>&lt;slug&gt;.&lt;content-domain&gt;</c> (recommended).</summary>
     Subdomain,
 
-    /// <summary>Artefakty pod cestou <c>&lt;content-url&gt;/&lt;slug&gt;/</c>; HTML běží v CSP sandboxu.</summary>
+    /// <summary>The artifacts below the path <c>&lt;content-url&gt;/&lt;slug&gt;/</c>; HTML runs in a CSP sandbox.</summary>
     Path,
 }
 
 public sealed record OidcSettings(string Issuer, string ClientId, string? ClientSecret, string Scopes);
 
-/// <summary>Konfigurace z proměnných prostředí <c>DROP_*</c>.</summary>
+/// <summary>The configuration from the <c>DROP_*</c> environment variables.</summary>
 public sealed class DropOptions
 {
     public required Uri AppUrl { get; init; }
     public required ContentMode ContentMode { get; init; }
 
-    /// <summary>Doména pro obsah v režimu <see cref="ContentMode.Subdomain"/>, např. <c>dropcontent.example.com</c>.</summary>
+    /// <summary>The content domain in the <see cref="ContentMode.Subdomain"/> mode, for example <c>dropcontent.example.com</c>.</summary>
     public string? ContentDomain { get; init; }
 
     /// <summary>
-    /// Základ adres obsahu. V režimu Path je to celá báze (např. <c>https://drop.example.com/c</c>),
-    /// v režimu Subdomain schéma a port pro <c>&lt;slug&gt;.&lt;ContentDomain&gt;</c>.
+    /// The base of the content URLs. In the Path mode, this is the full base (for example
+    /// <c>https://drop.example.com/c</c>). In the Subdomain mode, it gives the scheme and the port for
+    /// <c>&lt;slug&gt;.&lt;ContentDomain&gt;</c>.
     /// </summary>
     public required Uri ContentBaseUrl { get; init; }
 
@@ -41,14 +42,14 @@ public sealed class DropOptions
     public IReadOnlyList<string> AdminGroups { get; init; } = [];
     public IReadOnlyList<string> AdminUsers { get; init; } = [];
 
-    /// <summary>Origin aplikace bez koncového lomítka, např. <c>https://drop.example.com</c>.</summary>
+    /// <summary>The origin of the application without a trailing slash, for example <c>https://drop.example.com</c>.</summary>
     public string AppOrigin => AppUrl.GetLeftPart(UriPartial.Authority);
 
     public bool AppIsHttps => AppUrl.Scheme == Uri.UriSchemeHttps;
 
     public bool ContentIsHttps => ContentBaseUrl.Scheme == Uri.UriSchemeHttps;
 
-    /// <summary>Prohlížeč považuje obsah za „secure context“ (HTTPS nebo localhost), takže přijme Secure cookies.</summary>
+    /// <summary>The browser treats the content as a secure context (HTTPS or localhost), thus it accepts Secure cookies.</summary>
     public bool ContentSecureContext => ContentIsHttps || IsLoopbackHost(ContentBaseUrl.Host);
 
     public bool AppSecureContext => AppIsHttps || IsLoopbackHost(AppUrl.Host);
@@ -63,7 +64,7 @@ public sealed class DropOptions
         var appUrl = ParseUrl(Get(c, "DROP_APP_URL") ?? "http://localhost:8080", "DROP_APP_URL");
         if (appUrl.AbsolutePath != "/" || !string.IsNullOrEmpty(appUrl.Query))
         {
-            throw new InvalidOperationException("DROP_APP_URL musí být jen origin (schéma, host, port), bez cesty.");
+            throw new InvalidOperationException("DROP_APP_URL must be an origin only (scheme, host, port), without a path.");
         }
 
         var contentDomain = Get(c, "DROP_CONTENT_DOMAIN")?.Trim().TrimStart('.').ToLowerInvariant();
@@ -74,17 +75,17 @@ public sealed class DropOptions
         {
             if (contentUrlRaw is not null)
             {
-                throw new InvalidOperationException("Nastav buď DROP_CONTENT_DOMAIN (subdomény), nebo DROP_CONTENT_URL (cesty), ne obojí.");
+                throw new InvalidOperationException("Set DROP_CONTENT_DOMAIN (subdomains) or DROP_CONTENT_URL (paths), not the two.");
             }
 
             if (!Regex.IsMatch(contentDomain, @"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$|^localhost$"))
             {
-                throw new InvalidOperationException($"DROP_CONTENT_DOMAIN „{contentDomain}“ není platná doména.");
+                throw new InvalidOperationException($"DROP_CONTENT_DOMAIN \"{contentDomain}\" is not a valid domain.");
             }
 
             if (contentDomain == appUrl.Host.ToLowerInvariant())
             {
-                throw new InvalidOperationException("DROP_CONTENT_DOMAIN nesmí být stejná jako host aplikace.");
+                throw new InvalidOperationException("DROP_CONTENT_DOMAIN must not be the same as the host of the application.");
             }
 
             mode = ContentMode.Subdomain;
@@ -97,12 +98,12 @@ public sealed class DropOptions
             contentBase = ParseUrl(contentUrlRaw ?? $"{appUrl.GetLeftPart(UriPartial.Authority)}/c", "DROP_CONTENT_URL");
             if (contentBase.AbsolutePath.TrimEnd('/').Length == 0)
             {
-                throw new InvalidOperationException("DROP_CONTENT_URL musí obsahovat cestu, např. https://drop.example.com/c");
+                throw new InvalidOperationException("DROP_CONTENT_URL must contain a path, for example https://drop.example.com/c");
             }
 
             if (!string.IsNullOrEmpty(contentBase.Query))
             {
-                throw new InvalidOperationException("DROP_CONTENT_URL nesmí obsahovat query.");
+                throw new InvalidOperationException("DROP_CONTENT_URL must not contain a query.");
             }
         }
 
@@ -112,7 +113,7 @@ public sealed class DropOptions
         if (!string.IsNullOrEmpty(issuer))
         {
             var clientId = Get(c, "DROP_OIDC_CLIENT_ID")
-                ?? throw new InvalidOperationException("Chybí DROP_OIDC_CLIENT_ID.");
+                ?? throw new InvalidOperationException("DROP_OIDC_CLIENT_ID is missing.");
             var secret = ReadSecret(c, "DROP_OIDC_CLIENT_SECRET");
             oidc = new OidcSettings(issuer, clientId, secret, Get(c, "DROP_OIDC_SCOPES") ?? "openid profile email");
         }
@@ -125,7 +126,7 @@ public sealed class DropOptions
         if (!devAuth && oidc is null)
         {
             throw new InvalidOperationException(
-                "Není nastavené přihlášení: nastav DROP_OIDC_ISSUER (+ CLIENT_ID/SECRET), nebo pro lokální vývoj DROP_DEV_AUTH=true.");
+                "No sign-in method is set: set DROP_OIDC_ISSUER (and CLIENT_ID/SECRET), or DROP_DEV_AUTH=true for local development.");
         }
 
         return new DropOptions
@@ -140,7 +141,7 @@ public sealed class DropOptions
             MaxFiles = int.Parse(Get(c, "DROP_MAX_FILES") ?? "10000", CultureInfo.InvariantCulture),
             DefaultExpiry = string.IsNullOrEmpty(Get(c, "DROP_DEFAULT_EXPIRY"))
                 ? null
-                : ParseDuration(Get(c, "DROP_DEFAULT_EXPIRY")!) ?? throw new InvalidOperationException("DROP_DEFAULT_EXPIRY: neplatná doba (např. 7d, 24h)."),
+                : ParseDuration(Get(c, "DROP_DEFAULT_EXPIRY")!) ?? throw new InvalidOperationException("DROP_DEFAULT_EXPIRY: the duration is not valid (for example 7d, 24h)."),
             DevAuth = devAuth,
             Oidc = oidc,
             AllowedGroups = ParseList(Get(c, "DROP_ALLOWED_GROUPS")),
@@ -172,7 +173,7 @@ public sealed class DropOptions
         if (!Uri.TryCreate(raw.TrimEnd('/') + "/", UriKind.Absolute, out var u)
             || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps))
         {
-            throw new InvalidOperationException($"{name} „{raw}“ není platná http(s) adresa.");
+            throw new InvalidOperationException($"{name} \"{raw}\" is not a valid http(s) URL.");
         }
 
         return u;
@@ -194,7 +195,7 @@ public sealed class DropOptions
         var m = Regex.Match(v.Trim(), @"^(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?$", RegexOptions.IgnoreCase);
         if (!m.Success)
         {
-            throw new InvalidOperationException($"{name}: neplatná velikost „{v}“ (např. 500MB).");
+            throw new InvalidOperationException($"{name}: the size \"{v}\" is not valid (for example 500MB).");
         }
 
         var n = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
@@ -209,7 +210,7 @@ public sealed class DropOptions
         return (long)(n * mult);
     }
 
-    /// <summary>Doba jako <c>30m</c>, <c>12h</c>, <c>7d</c>, <c>2w</c>; <c>null</c>, když nejde přečíst.</summary>
+    /// <summary>A duration such as <c>30m</c>, <c>12h</c>, <c>7d</c>, <c>2w</c>; <c>null</c> if it is not valid.</summary>
     public static TimeSpan? ParseDuration(string v)
     {
         var m = Regex.Match(v.Trim(), @"^(\d+)\s*([mhdw])$", RegexOptions.IgnoreCase);

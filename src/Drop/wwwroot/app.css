@@ -26,7 +26,7 @@ pre { background: var(--soft); border-radius: 8px; padding: .7rem .9rem; overflo
 .lead { margin-top: 0; max-width: 40rem; }
 .ic { flex: none; vertical-align: -.2em; }
 
-/* hlavička */
+/* header */
 .top { background: var(--panel); border-bottom: 1px solid var(--line); }
 .top-in { max-width: 860px; margin: 0 auto; padding: .65rem 1rem; display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
 .brand { font-weight: 700; font-size: 1.2rem; color: var(--text); display: flex; align-items: center; gap: .45rem; }
@@ -39,7 +39,7 @@ pre { background: var(--soft); border-radius: 8px; padding: .7rem .9rem; overflo
 .me { margin-left: auto; display: flex; align-items: center; gap: .9rem; color: var(--muted); }
 .devbar { background: var(--warn-soft); color: var(--warn); text-align: center; padding: .25rem; font-size: .82rem; }
 
-/* ovládací prvky */
+/* controls */
 input, select, button, .button { font: inherit; color: inherit; }
 input, select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .55rem .7rem; min-width: 0; }
 input:focus-visible, select:focus-visible, button:focus-visible, .button:focus-visible, .dropzone:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -81,13 +81,13 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .pill-public { background: var(--ok-soft); color: var(--ok); }
 .pill-private { background: var(--soft); }
 
-/* úvod */
+/* start page */
 .hero { text-align: center; padding: 4.5rem 1rem; }
 .hero-ic { color: var(--accent); margin-bottom: .5rem; }
 .hero p { max-width: 32rem; margin: .5rem auto 1.6rem; color: var(--muted); }
 .narrow { max-width: 440px; margin: 2rem auto; }
 
-/* nahrávání */
+/* upload */
 .uploader.big { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem; }
 .dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 1.6rem 1rem; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
 .uploader.big .dropzone { padding: 2.4rem 1rem; }
@@ -111,7 +111,7 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .bar { height: 6px; border-radius: 3px; background: var(--soft); margin-top: 1rem; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 
-/* výběr viditelnosti */
+/* visibility selection */
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
 .choice { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; align-items: center; align-content: start; padding: .75rem .85rem; border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; background: var(--panel); }
 .choice:hover { border-color: var(--muted); }
@@ -124,7 +124,7 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 640px) { .choices { grid-template-columns: 1fr; } }
 
-/* seznam artefaktů */
+/* list of artifacts */
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2.2rem 0 .7rem; }
 .list-head h2 { margin: 0; font-size: 1.15rem; }
 .search { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
@@ -177,11 +177,11 @@ details.card[open] > summary { margin-bottom: .8rem; }
 
 .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: .55rem 1rem; border-radius: 8px; font-size: .9rem; box-shadow: 0 4px 20px rgb(0 0 0 / .2); }
 
-/* přihlášení (vývoj) */
+/* sign-in (development) */
 .userpick { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
 .card form input:not([type=checkbox]) { width: 100%; }
 
-/* prohlížeč artefaktu (/v/…) */
+/* artifact viewer (/v/…) */
 body.viewer { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .vbar { display: flex; align-items: center; gap: .8rem; padding: .45rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 50px; }
 .vbar .brand { flex: none; }
@@ -192,7 +192,7 @@ body.viewer { height: 100vh; height: 100dvh; display: flex; flex-direction: colu
 .vframe { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (max-width: 700px) { .lbl-wide, .vbar .pill { display: none; } .vbar-title .small { display: none; } }
 
-/* detail: akce vpravo, menu pod ozubeným kolečkem, náhled */
+/* detail page: actions on the right, the menu below the cogwheel, the preview */
 .art-head { align-items: flex-start; }
 .art-title { flex: 1; }
 .art-actions { display: flex; align-items: center; gap: .4rem; margin-top: .3rem; }
@@ -222,7 +222,7 @@ details.card > summary::-webkit-details-marker { display: none; }
 .vbar .menu > summary { padding: .4rem; }
 a.menu-item:hover { text-decoration: none; }
 
-/* prohlížeč: artefakt typu soubory */
+/* viewer: a "files" artifact */
 body.viewer-files { height: auto; min-height: 100vh; overflow: auto; display: block; }
 body.viewer-files .vbar { position: sticky; top: 0; z-index: 10; }
 .vfiles { max-width: 1100px; margin: 0 auto; padding: 1.2rem 1rem 3rem; }
@@ -268,3 +268,9 @@ body.viewer-files .vbar { position: sticky; top: 0; z-index: 10; }
 .lb-bar .button { background: rgb(255 255 255 / .12); color: #fff; border-color: transparent; }
 .lightbox.solo .lb-prev, .lightbox.solo .lb-next, .lightbox.solo .lb-count { display: none; }
 @media (max-width: 640px) { .lightbox img { max-width: 100vw; } .lb-prev, .lb-next { top: auto; bottom: 70px; transform: none; } }
+
+/* language switch */
+.lang { display: inline-flex; gap: .15rem; font-size: .8rem; }
+.lang a { color: var(--muted); padding: .1rem .35rem; border-radius: 5px; }
+.lang a.on { color: var(--text); background: var(--soft); font-weight: 600; }
+.lang a:hover { text-decoration: none; color: var(--text); }

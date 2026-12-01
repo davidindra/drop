@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Drop.Pages;
 
-/// <summary>Prohlížeč artefaktu: lišta aplikace a obsah v iframu (oficiální sdílený odkaz).</summary>
+/// <summary>The artifact viewer: the application bar and the content (the official link to share).</summary>
 public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames, Storage.BlobStore blobs) : PageModel
 {
     public ArtifactRow A { get; private set; } = null!;
@@ -17,12 +17,12 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
     public string? DownloadUrl { get; private set; }
 
     /// <summary>
-    /// Sandbox iframu jen pro obsah, který může spouštět skripty (HTML, SVG, XML, výpis souborů).
-    /// Chrome v sandboxovaném iframu zablokuje prohlížeč PDF („blokováno prohlížečem Chrome“).
+    /// Use the iframe sandbox only for content that can run scripts (HTML, SVG, XML, the file listing).
+    /// Chrome blocks its PDF viewer in a sandboxed iframe ("This page has been blocked by Chrome").
     /// </summary>
     public bool Sandbox { get; private set; } = true;
 
-    /// <summary>Artefakt typu „soubory“ bez konkrétní cesty: vlastní zobrazení místo iframu.</summary>
+    /// <summary>A "files" artifact without a specified path: a custom view instead of the iframe.</summary>
     public bool FilesMode { get; private set; }
     public IReadOnlyList<ViewFile> Files { get; private set; } = [];
     public long TotalSize { get; private set; }
@@ -50,7 +50,7 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         if (a.Kind == Kind.Files && string.IsNullOrEmpty(p))
         {
             var files = await store.ListFilesAsync(a.CurrentVersionId);
-            // jediné PDF: prohlížeč PDF v iframu je lepší než karta
+            // only one PDF: the PDF viewer in the iframe is better than a card
             FilesMode = !(files.Count == 1 && FileKinds.Of(files[0].ContentType, files[0].Path) == FileCategory.Pdf);
             if (FilesMode)
             {
@@ -93,7 +93,7 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
     }
 }
 
-/// <param name="ViewerUrl">Soubor samostatně v prohlížeči (iframe s obsahem), např. pro PDF.</param>
+/// <param name="ViewerUrl">The file alone in the viewer (an iframe with the content), for example for a PDF.</param>
 public sealed record ViewFile(string Path, long Size, string ContentType, FileCategory Category, string Url, string DownloadUrl,
     string ViewerUrl, string? Text, bool Truncated)
 {

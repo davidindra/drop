@@ -45,7 +45,7 @@ public static class DropApi
             var a = await LoadAsync(store, slug);
             if (!Access.CanView(u, a))
             {
-                throw new DropException(404, "Artefakt neexistuje.");
+                throw new DropException(404, "The artifact does not exist.");
             }
 
             var files = await store.ListFilesAsync(a.CurrentVersionId!);
@@ -84,7 +84,7 @@ public static class DropApi
             return Results.NoContent();
         });
 
-        // Rychlé nahrání jednoho souboru (filebin): curl -T soubor …/api/v1/put/soubor
+        // Quick upload of one file (like filebin): curl -T file …/api/v1/put/file
         api.MapMethods("/put/{filename}", ["PUT", "POST"], async (HttpContext ctx, string filename, UploadReader reader, ArtifactService svc, ContentUrls urls) =>
         {
             var u = CurrentUser.Require(ctx);
@@ -119,7 +119,7 @@ public static class DropApi
             var u = RequireCookieUser(ctx);
             if (!await store.RevokeTokenAsync(u.Id, id))
             {
-                throw new DropException(404, "Token neexistuje.");
+                throw new DropException(404, "The token does not exist.");
             }
 
             await store.AuditAsync(u.Id, "token.revoke", id);
@@ -132,7 +132,7 @@ public static class DropApi
         var input = ArtifactService.ParseInput(body.Title?.Trim(), body.Visibility, body.Kind, body.Entry, body.Expires);
         if (body.Title is not null && string.IsNullOrWhiteSpace(body.Title))
         {
-            throw new DropException(400, "Název nesmí být prázdný.");
+            throw new DropException(400, "The title must not be empty.");
         }
 
         long? expiresAt = input.ExpiresIn is { } e ? Clock.Now() + (long)e.TotalMilliseconds : null;
@@ -141,7 +141,7 @@ public static class DropApi
         {
             if (await store.GetFileAsync(a.CurrentVersionId!, input.Entry) is null)
             {
-                throw new DropException(400, $"Soubor „{input.Entry}“ v aktuální verzi není.");
+                throw new DropException(400, "The file \"{0}\" is not in the current version.", input.Entry);
             }
 
             await store.UpdateEntryAsync(a.CurrentVersionId!, input.Entry);
@@ -166,20 +166,20 @@ public static class DropApi
             return null;
         }
 
-        var d = Config.DropOptions.ParseDuration(expires) ?? throw new DropException(400, "expires: použij např. 30d, 1w nebo never.");
+        var d = Config.DropOptions.ParseDuration(expires) ?? throw new DropException(400, "For expires, use a value such as 30d, 1w or never.");
         return Clock.Now() + (long)d.TotalMilliseconds;
     }
 
     private static CurrentUser RequireCookieUser(HttpContext ctx)
     {
         var u = CurrentUser.Require(ctx);
-        return u.ViaCookie ? u : throw new DropException(403, "Tokeny jde spravovat jen z webu, ne API tokenem.");
+        return u.ViaCookie ? u : throw new DropException(403, "Tokens can be managed only in the web user interface, not with an API token.");
     }
 
     public static async Task<ArtifactRow> LoadAsync(Store store, string slug)
     {
         var a = await store.GetArtifactBySlugAsync(slug);
-        return a is null || !a.IsLive(Clock.Now()) ? throw new DropException(404, "Artefakt neexistuje.") : a;
+        return a is null || !a.IsLive(Clock.Now()) ? throw new DropException(404, "The artifact does not exist.") : a;
     }
 
     public static async Task<ArtifactRow> LoadManageableAsync(Store store, string slug, CurrentUser u)
@@ -187,10 +187,10 @@ public static class DropApi
         var a = await store.GetArtifactBySlugAsync(slug);
         if (a is null || !Access.CanView(u, a))
         {
-            throw new DropException(404, "Artefakt neexistuje.");
+            throw new DropException(404, "The artifact does not exist.");
         }
 
-        return Access.CanManage(u, a) ? a : throw new DropException(403, "Artefakt může měnit jen jeho autor.");
+        return Access.CanManage(u, a) ? a : throw new DropException(403, "Only the author can change the artifact.");
     }
 
     public static object Dto(ArtifactRow a, ContentUrls urls, HttpContext ctx)
@@ -218,8 +218,8 @@ public static class DropApi
     }
 
     /// <summary>
-    /// Požadavky přihlášené cookie (z webu) musí nést antiforgery token v hlavičce, jinak by je mohl
-    /// podvrhnout cizí web (obsah artefaktů je same-site). API tokeny se netýká.
+    /// A request with the sign-in cookie (from the web user interface) must send the antiforgery token in a
+    /// header. Else a different site can forge it (the artifact content is same-site). API tokens are exempt.
     /// </summary>
     private static async ValueTask<object?> CsrfFilter(EndpointFilterInvocationContext ic, EndpointFilterDelegate next)
     {
@@ -229,7 +229,7 @@ public static class DropApi
         {
             if (string.IsNullOrEmpty(ctx.Request.Headers[CsrfHeader]))
             {
-                throw new DropException(400, $"Chybí hlavička {CsrfHeader}.");
+                throw new DropException(400, "The header {0} is missing.", CsrfHeader);
             }
 
             try
@@ -238,7 +238,7 @@ public static class DropApi
             }
             catch (AntiforgeryValidationException)
             {
-                throw new DropException(400, "Neplatný CSRF token, obnov stránku.");
+                throw new DropException(400, "The CSRF token is not valid. Reload the page.");
             }
         }
 

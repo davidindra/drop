@@ -1,141 +1,155 @@
 # drop
 
-Jednoduchá self-hosted služba pro sdílení souborů a HTML webů. Něco mezi
-[filebin.net](https://filebin.net) a Claude Artifacts:
+drop is a simple self-hosted service to share files and HTML sites. It is similar to
+[filebin.net](https://filebin.net) and to Claude Artifacts:
 
-- nahraješ soubor, složku, zip/tar.gz nebo celý HTML web (web i API) a dostaneš odkaz
-- web s příslušenstvím (CSS, JS, obrázky, relativní cesty) běží jako normální web
-- viditelnost: **jen já** / **přihlášení uživatelé** (výchozí) / **veřejně**
-- nová verze obsahu na stejném odkazu
-- přihlášení přes OpenID Connect (Authentik apod.), osobní API tokeny
-- jeden kontejner, SQLite a soubory na disku
-- odkaz vede na prohlížeč s lištou (název, autor, kopírovat, stáhnout), obsah běží v iframu
+- Upload a file, a folder, a zip/tar.gz or a full HTML site (web user interface or API) and get a link.
+- A site with its assets (CSS, JS, images, relative paths) runs as a normal site.
+- Visibility: **only me**, **signed-in users** (default) or **public**.
+- A new version of the content keeps the same link.
+- Sign-in with OpenID Connect (Authentik or a different provider) and personal API tokens.
+- The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
+- A "files" artifact shows a gallery with a lightbox, players for video and audio, and text previews.
+- One container, SQLite and files on disk. The user interface is in English and Czech.
 
-![Přehled artefaktů](docs/screenshots/prehled.png)
+![Overview of the artifacts](docs/screenshots/overview.png)
 
-| Nahrávání | Prohlížeč artefaktu |
+| Upload | Artifact viewer |
 |---|---|
-| ![Nahrávání: náhled toho, co se nahraje, a volba viditelnosti](docs/screenshots/nahravani.png) | ![Prohlížeč: lišta a obsah v iframu](docs/screenshots/prohlizec.png) |
-| **Detail a správa** | **Tmavý režim** |
-| ![Detail artefaktu: odkaz, viditelnost, platnost, nová verze](docs/screenshots/detail.png) | ![Přehled v tmavém režimu](docs/screenshots/prehled-tmavy.png) |
+| ![Upload: a preview of the upload and the visibility selection](docs/screenshots/upload.png) | ![Viewer: the bar and the content in an iframe](docs/screenshots/viewer.png) |
+| **Detail and settings** | **Dark mode** |
+| ![Artifact detail: link, preview, settings below the cogwheel](docs/screenshots/detail.png) | ![Overview in dark mode](docs/screenshots/overview-dark.png) |
 
-Plán a rozsah: [`docs/PLAN.md`](docs/PLAN.md).
+The scope and the status are in [`docs/PLAN.md`](docs/PLAN.md).
 
-## Jak to funguje
+## How it works
 
-Nahrané HTML nesmí běžet na originu aplikace, jinak by mohlo jménem přihlášeného uživatele
-volat API. Obsah artefaktů se proto servíruje odděleně. Způsob určuje konfigurace:
+Uploaded HTML must not run on the origin of the application. Else it can call the API with the
+session of the signed-in user. Thus drop serves the artifact content separately. The
+configuration selects the mode:
 
-| režim | nastavení | adresa artefaktu | poznámka |
+| mode | setting | artifact URL | note |
 |---|---|---|---|
-| **subdomény** (doporučeno) | `DROP_CONTENT_DOMAIN=dropcontent.example.com` | `https://<id>.dropcontent.example.com/` | každý artefakt má vlastní origin; potřeba wildcard DNS a certifikát |
-| **cesty** (výchozí) | nic, nebo `DROP_CONTENT_URL=https://…/c` | `https://drop.example.com/c/<id>/` | jedna doména; HTML a SVG běží v CSP sandboxu (bez `localStorage` a cookies), soukromé artefakty vyžadují HTTPS nebo localhost |
+| **subdomains** (recommended) | `DROP_CONTENT_DOMAIN=dropcontent.example.com` | `https://<id>.dropcontent.example.com/` | each artifact has its own origin; you need a wildcard DNS record and a wildcard certificate |
+| **paths** (default) | none, or `DROP_CONTENT_URL=https://…/c` | `https://drop.example.com/c/<id>/` | one domain is sufficient; HTML and SVG run in a CSP sandbox (no `localStorage`, no cookies); private artifacts need HTTPS or localhost |
 
-**Prohlížeč:** oficiální odkaz je `<APP_URL>/v/<id>`: lišta (název, autor, viditelnost, kopírovat,
-stáhnout, celá obrazovka, správa) a obsah v iframu (`sandbox` bez `allow-top-navigation`, obsah
-povoluje vložení jen do aplikace přes `frame-ancestors`). Když prohlížeč otevře adresu obsahu
-přímo jako stránku (`Sec-Fetch-Dest: document`), přesměruje se na `/v/<id>?p=<cesta>`. Podzdroje,
-navigace uvnitř iframu a API klienti (curl) se nepřesměrují; `?download=1` soubor stáhne.
+**Viewer.** The official link is `<APP_URL>/v/<id>`. A site shows in an iframe (`sandbox` without
+`allow-top-navigation`; the content permits only the application as a frame ancestor). A "files"
+artifact shows a page with a gallery, players and previews; the files come from
+`/v/<id>/f/<path>`, inline only for images, video and audio, always with a CSP sandbox. When a
+browser opens the content URL directly (`Sec-Fetch-Dest: document`), drop redirects it to
+`/v/<id>?p=<path>`. Subresources, navigation in the iframe and API clients (curl) get no
+redirect. `?download=1` downloads a file.
 
-Soukromý obsah: obsahová adresa přesměruje na aplikaci (`/auth/grant`), ta ověří přihlášení
-a oprávnění a vrátí krátkodobý podepsaný grant; obsah z něj nastaví cookie platnou jen pro
-daný artefakt (v prohlížeči `/v/` je grant rovnou v adrese iframu). API klient může obsah
-stáhnout přímo s `Authorization: Bearer`. Odpověď API obsahuje `url` (prohlížeč), `contentUrl`
-(kořen obsahu) a u jednoho souboru `fileUrl`.
+**Private content.** The content URL redirects to the application (`/auth/grant`). The
+application examines the sign-in and the permission and issues a short-lived signed grant. The
+content then sets a cookie that is valid only for that artifact. The viewer `/v/` puts the grant
+directly into the iframe URL. An API client can get the content directly with
+`Authorization: Bearer`. The API response contains `url` (the viewer), `contentUrl` (the content
+root) and, for one file, `fileUrl`.
 
-## Konfigurace
+## Configuration
 
-Všechno přes proměnné prostředí:
+All settings are environment variables:
 
-| proměnná | výchozí | |
+| variable | default | |
 |---|---|---|
-| `DROP_APP_URL` | `http://localhost:8080` | adresa aplikace (jen origin) |
-| `DROP_CONTENT_DOMAIN` | – | doména pro obsah v režimu subdomén |
-| `DROP_CONTENT_URL` | `<APP_URL>/c` | báze obsahu v režimu cest |
-| `DROP_OIDC_ISSUER`, `DROP_OIDC_CLIENT_ID`, `DROP_OIDC_CLIENT_SECRET` (`…_FILE`) | – | přihlášení přes OIDC; redirect URI `<APP_URL>/auth/callback` |
+| `DROP_APP_URL` | `http://localhost:8080` | the application URL (origin only) |
+| `DROP_CONTENT_DOMAIN` | – | the content domain for the subdomain mode |
+| `DROP_CONTENT_URL` | `<APP_URL>/c` | the content base for the path mode |
+| `DROP_OIDC_ISSUER`, `DROP_OIDC_CLIENT_ID`, `DROP_OIDC_CLIENT_SECRET` (`…_FILE`) | – | sign-in with OIDC; redirect URI `<APP_URL>/auth/callback` |
 | `DROP_OIDC_SCOPES` | `openid profile email` | |
-| `DROP_DEV_AUTH` | `false` | **jen pro vývoj**: přihlášení výběrem uživatele bez ověření |
-| `DROP_ALLOWED_GROUPS` | – | kdo smí dovnitř (claim `groups`); prázdné = každý, koho pustí IdP |
-| `DROP_ADMIN_GROUPS`, `DROP_ADMIN_USERS` | – | správci (skupiny, nebo uživatelská jména / e-maily) |
-| `DROP_DATA` | `./data` (`/data` v image) | databáze, soubory, klíče |
-| `DROP_MAX_UPLOAD` | `500MB` | maximální velikost požadavku |
-| `DROP_MAX_UNPACKED` | `2GB` | maximální velikost po rozbalení archivu |
-| `DROP_MAX_FILES` | `10000` | maximální počet souborů v artefaktu |
-| `DROP_DEFAULT_EXPIRY` | – | výchozí platnost (`7d`, `24h`…); prázdné = nevyprší |
+| `DROP_DEV_AUTH` | `false` | **development only**: the user selects a name, nothing is verified |
+| `DROP_ALLOWED_GROUPS` | – | who can sign in (claim `groups`); empty = each user that the identity provider permits |
+| `DROP_ADMIN_GROUPS`, `DROP_ADMIN_USERS` | – | admins (groups, or user names / e-mail addresses) |
+| `DROP_DATA` | `./data` (`/data` in the image) | database, files, keys |
+| `DROP_MAX_UPLOAD` | `500MB` | maximum request size |
+| `DROP_MAX_UNPACKED` | `2GB` | maximum size after an archive is unpacked |
+| `DROP_MAX_FILES` | `10000` | maximum number of files in an artifact |
+| `DROP_DEFAULT_EXPIRY` | – | default expiry (`7d`, `24h`…); empty = no expiry |
 
-Musí být nastavené buď OIDC, nebo `DROP_DEV_AUTH=true`.
+Set OIDC or `DROP_DEV_AUTH=true`. The application does not start without one of them.
+
+The user interface language comes from the cookie `drop-lang` (the switch in the header), else
+from the `Accept-Language` header, else it is English.
 
 ## API
 
-Autentizace `Authorization: Bearer drop_…` (token si uživatel vytvoří ve webu v sekci API tokeny).
+Authentication: `Authorization: Bearer drop_…`. Each user creates tokens in the web user
+interface, section API tokens.
 
 ```bash
-# jeden soubor (filebin)
+# one file (like filebin)
 curl -T report.pdf -H "Authorization: Bearer $DROP_TOKEN" https://drop.example.com/api/v1/put/report.pdf
 
-# složka s webem jako zip, rovnou veřejně
+# a folder with a site as a zip, public
 (cd dist && zip -qr - .) | curl --data-binary @- -H 'Content-Type: application/zip' \
   -H "Authorization: Bearer $DROP_TOKEN" 'https://drop.example.com/api/v1/artifacts?title=Dashboard&visibility=public'
 
-# více souborů (multipart, filename = relativní cesta)
+# more files (multipart; the filename is the relative path)
 curl -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@index.html' -F 'files=@app.js;filename=js/app.js' \
   https://drop.example.com/api/v1/artifacts
 
-# nová verze na stejném odkazu
+# a new version with the same link
 curl -X PUT -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@index.html' https://drop.example.com/api/v1/artifacts/<id>
 
-# změna viditelnosti / názvu / platnosti
+# change the visibility, the title or the expiry
 curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: application/json' \
   -d '{"visibility":"public"}' https://drop.example.com/api/v1/artifacts/<id>
 ```
 
-| metoda | cesta | |
+| method | path | |
 |---|---|---|
-| `POST` | `/api/v1/artifacts` | nový artefakt: multipart `files`, nebo tělo `application/zip`, `application/gzip` (tar.gz), `application/x-tar` |
-| `PUT`/`POST` | `/api/v1/put/{jméno}` | nový artefakt z jednoho souboru v těle |
-| `GET` | `/api/v1/artifacts` | moje artefakty (`?q=` hledání, `?all=true` pro správce) |
-| `GET` | `/api/v1/artifacts/{id}` | detail, soubory, verze |
-| `PUT` | `/api/v1/artifacts/{id}` | nová verze (stejné formáty jako POST) |
+| `POST` | `/api/v1/artifacts` | a new artifact: multipart `files`, or a body with `application/zip`, `application/gzip` (tar.gz), `application/x-tar` |
+| `PUT`/`POST` | `/api/v1/put/{name}` | a new artifact from one file in the body |
+| `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search, `?all=true` for admins) |
+| `GET` | `/api/v1/artifacts/{id}` | details, files, versions |
+| `PUT` | `/api/v1/artifacts/{id}` | a new version (the same formats as POST) |
 | `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires` |
-| `DELETE` | `/api/v1/artifacts/{id}` | smazání |
-| `GET` | `/api/v1/me` | kdo jsem |
-| `GET`/`POST`/`DELETE` | `/api/v1/tokens` | správa tokenů (jen z webu, ne tokenem) |
+| `DELETE` | `/api/v1/artifacts/{id}` | delete |
+| `GET` | `/api/v1/me` | the current user |
+| `GET`/`POST`/`DELETE` | `/api/v1/tokens` | token management (web user interface only, not with a token) |
 
-Volby při nahrání (query nebo pole formuláře): `title`, `visibility` (`private`/`users`/`public`),
-`kind` (`site`/`files`/`auto`), `entry` (vstupní soubor), `expires` (`24h`, `7d`, `never`),
-`unpack=1` (nahraný .zip/.tar.gz v multipartu rozbalit).
+Upload options (query or form fields): `title`, `visibility` (`private`/`users`/`public`),
+`kind` (`site`/`files`/`auto`), `entry` (the entry file), `expires` (`24h`, `7d`, `never`),
+`unpack=1` (unpack an uploaded .zip/.tar.gz in a multipart request).
 
-Druh se pozná sám: `index.html` v kořeni nebo jediný HTML soubor je web, jinak jde o soubory.
-Kořen u souborů ukáže seznam, u jediného souboru na něj přesměruje. Společná kořenová složka
-(`dist/…`) se z cest odstraní.
+drop finds the kind automatically: `index.html` in the root, or one HTML file only, is a site.
+All other uploads are files. A common root folder (`dist/…`) is removed from the paths. The
+API returns error messages in the language of the `Accept-Language` header.
 
-## Příkaz `drop`
+## The `drop` command
 
-[`tools/drop`](tools/drop) je tenký klient nad API (bash, `curl`, `tar`, `python3`):
+[`tools/drop`](tools/drop) is a small API client (bash, `curl`, `tar`, `python3`):
 
 ```bash
-drop report.pdf                      # → https://drop.example.com/v/<id>
+drop report.pdf                      # prints https://drop.example.com/v/<id>
 drop ./dist --name "Dashboard" --public
-drop ./dist --update <id>            # nová verze, odkaz zůstane
+drop ./dist --update <id>            # a new version; the link stays the same
 drop ls · drop info <id> · drop set <id> --private · drop rm <id>
 ```
 
-Nastavení: `DROP_SERVER`, token v `DROP_TOKEN` nebo v souboru `~/.config/drop/token`.
+Settings: `DROP_SERVER`, the token in `DROP_TOKEN` or in the file `~/.config/drop/token`.
 
-## Vývoj
+## Development
 
 ```bash
+git config core.hooksPath .githooks   # enable the checks (see CLAUDE.md)
 dotnet test
 DROP_DEV_AUTH=true DROP_APP_URL=http://localhost:5000 ASPNETCORE_URLS=http://localhost:5000 dotnet run --project src/Drop
-# režim subdomén lokálně (Chrome/Firefox překládají *.localhost na loopback):
+# subdomain mode on a local computer (Chrome and Firefox resolve *.localhost to the loopback address):
 DROP_DEV_AUTH=true DROP_APP_URL=http://localhost:5000 DROP_CONTENT_DOMAIN=content.localhost ASPNETCORE_URLS=http://localhost:5000 dotnet run --project src/Drop
 ```
 
-## Nasazení
+All repository content is English. Czech text is permitted only in the translation file
+`src/Drop/Localization/cs.json`. See [`CLAUDE.md`](CLAUDE.md) for the rules and the checks.
 
-Image `ghcr.io/davidindra/drop` staví GitHub Actions (`edge` z `main`, semver z tagů `v*`).
-Příklad v [`deploy/`](deploy/): `compose.yml` a `drop.env.example`. Reverzní proxy musí
-směrovat aplikaci i `*.<obsahová doména>` na kontejner (port 8080), předat hlavičku `Host`
-beze změny a nastavit `X-Forwarded-Proto`; limit velikosti těla aspoň `DROP_MAX_UPLOAD`
-(v nginx `client_max_body_size`). Data jsou v `/data`, tedy databáze, soubory a klíče
-k podpisu cookies. Zálohovat se mají celá.
+## Deployment
+
+GitHub Actions builds the image `ghcr.io/davidindra/drop` (`edge` from `main`, semver from
+the `v*` tags). The example is in [`deploy/`](deploy/): `compose.yml` and `drop.env.example`. The
+reverse proxy must send the application name and `*.<content domain>` to the container (port
+8080). It must send the `Host` header without a change and set `X-Forwarded-Proto`. Its body size
+limit must be at least `DROP_MAX_UPLOAD` (in nginx: `client_max_body_size`). The data is in
+`/data`: the database, the files and the keys for the cookie signatures. Make a backup of the
+full directory.

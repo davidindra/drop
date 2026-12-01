@@ -1,4 +1,4 @@
--- Časy jsou unixové milisekundy (UTC).
+-- All times are Unix milliseconds (UTC).
 CREATE TABLE users (
     id            TEXT PRIMARY KEY,
     provider      TEXT NOT NULL,            -- 'oidc' | 'dev'

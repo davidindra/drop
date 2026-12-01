@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Drop.Tests;
 
-/// <summary>Aplikace na TestServeru s vlastním datovým adresářem.</summary>
+/// <summary>The application on the TestServer with its own data directory.</summary>
 public sealed class TestApp : IAsyncDisposable
 {
     public const string AppUrl = "https://drop.test";
@@ -72,7 +72,7 @@ public sealed class TestApp : IAsyncDisposable
         return (user, plain);
     }
 
-    /// <summary>Přihlášení přes vývojový formulář (včetně antiforgery tokenu).</summary>
+    /// <summary>Sign in with the development form (with the antiforgery token).</summary>
     public static async Task LoginAsync(HttpClient client, string name, bool admin = false)
     {
         var page = await client.GetStringAsync("/login");
@@ -120,7 +120,7 @@ public sealed class TestApp : IAsyncDisposable
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage res, HttpStatusCode expected)
     {
         var body = await res.Content.ReadAsStringAsync();
-        Assert.True(res.StatusCode == expected, $"Čekán {expected}, přišel {res.StatusCode}: {body}");
+        Assert.True(res.StatusCode == expected, $"Expected {expected}, received {res.StatusCode}: {body}");
         return JsonDocument.Parse(body).RootElement;
     }
 
@@ -139,7 +139,7 @@ public sealed class TestApp : IAsyncDisposable
     }
 }
 
-/// <summary>TestServer neumí cookies; tenhle handler je drží v CookieContainer (podle hostu, cesty a Secure).</summary>
+/// <summary>The TestServer has no cookie support. This handler keeps the cookies in a CookieContainer (by host, path and Secure).</summary>
 public sealed class CookieHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
     public CookieContainer Cookies { get; } = new();

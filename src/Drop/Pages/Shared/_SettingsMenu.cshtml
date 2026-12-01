@@ -4,49 +4,49 @@
     var expired = !a.IsLive(Clock.Now());
     var back = Model.InViewer ? $"/v/{a.Slug}" : null;
 }
-@* Nastavení artefaktu pod ozubeným kolečkem (detail /a/ i prohlížeč /v/). *@
+@* The artifact settings below the cogwheel (the detail page /a/ and the viewer /v/). *@
 <details class="menu" data-menu>
-    <summary class="icon-btn" title="Nastavení" aria-label="Nastavení">@Icons.Get("settings", 20)</summary>
+    <summary class="icon-btn" title="@T["Settings"]" aria-label="@T["Settings"]">@Icons.Get("settings", 20)</summary>
     <div class="menu-panel">
-        <h3>Kdo to uvidí</h3>
+        <h3>@T["Who can see it"]</h3>
         <form method="post" asp-page="/Artifact" asp-page-handler="Settings" asp-route-slug="@a.Slug">
             <input type="hidden" name="returnTo" value="@back">
             <partial name="_Visibility" model="new VisibilityPicker(a.Visibility, true)" />
-            <noscript><button class="primary">Uložit</button></noscript>
+            <noscript><button class="primary">@T["Save"]</button></noscript>
         </form>
 
-        <h3>Platnost</h3>
+        <h3>@T["Expiry"]</h3>
         <form method="post" asp-page="/Artifact" asp-page-handler="Settings" asp-route-slug="@a.Slug" class="expiry">
             <input type="hidden" name="returnTo" value="@back">
             <span class="muted small">@if (a.ExpiresAt is { } ex)
                   {
-                      <text>@(expired ? "Vypršel" : "Vyprší") <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text>
+                      <text>@(expired ? T["Expired"] : T["Expires"]) <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text>
                   }
                   else
                   {
-                      <text>Natrvalo</text>
+                      <text>@T["No expiry"]</text>
                   }</span>
-            <select name="expires" aria-label="Změnit platnost" data-autosubmit="1">
-                <option value="" selected>Změnit…</option>
-                <option value="never">Natrvalo</option>
-                <option value="1d">1 den od teď</option>
-                <option value="7d">7 dní od teď</option>
-                <option value="30d">30 dní od teď</option>
+            <select name="expires" aria-label="@T["Change the expiry"]" data-autosubmit="1">
+                <option value="" selected>@T["Change…"]</option>
+                <option value="never">@T["No expiry"]</option>
+                <option value="1d">@T["1 day from now"]</option>
+                <option value="7d">@T["7 days from now"]</option>
+                <option value="30d">@T["30 days from now"]</option>
             </select>
         </form>
 
         <div class="menu-sep"></div>
         @if (Model.InViewer)
         {
-            <a class="menu-item" href="/a/@a.Slug?replace=1">@Icons.Get("upload", 16) Nahrát novou verzi…</a>
-            <a class="menu-item" href="/a/@a.Slug">@Icons.Get("files", 16) Podrobnosti a soubory</a>
+            <a class="menu-item" href="/a/@a.Slug?replace=1">@Icons.Get("upload", 16) @T["Upload a new version…"]</a>
+            <a class="menu-item" href="/a/@a.Slug">@Icons.Get("files", 16) @T["Details and files"]</a>
         }
         else
         {
-            <button type="button" class="menu-item" data-reveal="#replace">@Icons.Get("upload", 16) Nahrát novou verzi…</button>
+            <button type="button" class="menu-item" data-reveal="#replace">@Icons.Get("upload", 16) @T["Upload a new version…"]</button>
         }
-        <form method="post" asp-page="/Artifact" asp-page-handler="Delete" asp-route-slug="@a.Slug" data-confirm="Opravdu smazat „@a.Title“? Odkaz přestane fungovat.">
-            <button class="menu-item danger">@Icons.Get("trash", 16) Smazat artefakt</button>
+        <form method="post" asp-page="/Artifact" asp-page-handler="Delete" asp-route-slug="@a.Slug" data-confirm="@T.Format("Delete \"{0}\"? The link will stop working.", a.Title)">
+            <button class="menu-item danger">@Icons.Get("trash", 16) @T["Delete the artifact"]</button>
         </form>
     </div>
 </details>

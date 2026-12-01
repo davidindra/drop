@@ -1,11 +1,11 @@
 @page "/login"
 @model Drop.Pages.LoginModel
 @{
-    ViewData["Title"] = "Přihlášení";
+    ViewData["Title"] = T["Sign in"];
 }
 <section class="narrow">
-    <h1>Přihlášení (vývoj)</h1>
-    <p class="muted">Server běží s <code>DROP_DEV_AUTH=true</code>: vyber, za koho se přihlásíš. Nic se neověřuje, jen pro lokální vývoj.</p>
+    <h1>@T["Sign in (development)"]</h1>
+    <p class="muted">@T["The server runs with DROP_DEV_AUTH=true: select the user for the sign-in. Nothing is verified. Use this only for local development."]</p>
     @if (Model.Users.Count > 0)
     {
         <div class="userpick">
@@ -20,10 +20,10 @@
         </div>
     }
     <form method="post" class="card">
-        <label class="lbl" for="name">Nový uživatel</label>
-        <input id="name" name="name" placeholder="jméno, např. alice" maxlength="60" required>
-        <label class="check"><input type="checkbox" name="admin" value="true"> správce</label>
+        <label class="lbl" for="name">@T["New user"]</label>
+        <input id="name" name="name" placeholder="@T["name, for example alice"]" maxlength="60" required>
+        <label class="check"><input type="checkbox" name="admin" value="true"> @T["admin"]</label>
         <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
-        <button class="primary">Přihlásit</button>
+        <button class="primary">@T["Sign in"]</button>
     </form>
 </section>

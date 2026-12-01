@@ -16,7 +16,7 @@ namespace Drop;
 
 public static class DropApp
 {
-    /// <summary>Sestaví aplikaci. <paramref name="configure"/> umožní testům přidat nastavení nebo TestServer.</summary>
+    /// <summary>Build the application. Tests use <paramref name="configure"/> to add settings or the TestServer.</summary>
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -30,6 +30,7 @@ public static class DropApp
         var services = builder.Services;
         services.AddSingleton(options);
         services.AddHttpContextAccessor();
+        services.AddSingleton<Localization.Text>();
         services.AddSingleton<Db>();
         services.AddSingleton<Store>();
         services.AddSingleton<BlobStore>();
@@ -45,7 +46,7 @@ public static class DropApp
 
         services.Configure<ForwardedHeadersOptions>(f =>
         {
-            // Běží za reverzní proxy (NPM); hlavičku Host proxy předává beze změny.
+            // The application runs behind a reverse proxy (NPM). The proxy sends the Host header without a change.
             f.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             f.KnownIPNetworks.Clear();
             f.KnownProxies.Clear();
@@ -72,9 +73,14 @@ public static class DropApp
         LogStartup(app.Logger, options);
 
         app.UseForwardedHeaders();
+        app.Use(async (ctx, next) =>
+        {
+            Localization.Text.Detect(ctx);
+            await next(ctx);
+        });
         app.UseMiddleware<ErrorMiddleware>();
 
-        // Obsah artefaktů: vlastní větev, aplikace (cookies, stránky, API) se jí vůbec nedotkne.
+        // The artifact content: a separate branch. The application (cookies, pages, API) does not touch it.
         var urls = app.Services.GetRequiredService<ContentUrls>();
         app.Use(async (ctx, next) =>
         {
@@ -93,7 +99,7 @@ public static class DropApp
             var h = ctx.Response.Headers;
             h.XContentTypeOptions = "nosniff";
             h["Referrer-Policy"] = "same-origin";
-            // /auth/grant běží i uvnitř iframu prohlížeče (přesměrování soukromého obsahu), je to jen 302.
+            // /auth/grant also runs in the iframe of the viewer (a redirect for private content). It is only a 302.
             if (!ctx.Request.Path.StartsWithSegments("/auth/grant"))
             {
                 h.XFrameOptions = "DENY";
@@ -112,25 +118,39 @@ public static class DropApp
 
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous();
         app.MapGet("/auth/grant", GrantAsync).RequireAuthorization();
+        app.MapGet("/lang/{code}", (HttpContext ctx, string code, string? r) =>
+        {
+            // Keep the selected language in a cookie for one year. Return only to a local path.
+            if (code is "en" or "cs")
+            {
+                ctx.Response.Cookies.Append(Localization.Text.CookieName, code, new CookieOptions
+                {
+                    MaxAge = TimeSpan.FromDays(365), SameSite = SameSiteMode.Lax, Secure = ctx.Request.IsHttps, HttpOnly = true, IsEssential = true,
+                });
+            }
+
+            var back = string.IsNullOrEmpty(r) || r[0] != '/' || r.StartsWith("//", StringComparison.Ordinal) || r.Contains('\\') ? "/" : r;
+            return Results.Redirect(back);
+        }).AllowAnonymous();
         app.MapDropApi();
         app.MapViewerFiles();
         app.MapRazorPages();
         return app;
     }
 
-    /// <summary>Aplikace vydá obsahu krátkodobý grant pro přihlášeného uživatele s přístupem.</summary>
-    private static async Task<IResult> GrantAsync(HttpContext ctx, string? slug, string? r, Store store, ContentAuth auth)
+    /// <summary>The application issues a short-lived grant for the content to a signed-in user with access.</summary>
+    private static async Task<IResult> GrantAsync(HttpContext ctx, string? slug, string? r, Store store, ContentAuth auth, Localization.Text t)
     {
         var u = CurrentUser.Require(ctx);
         var a = slug is null ? null : await store.GetArtifactBySlugAsync(slug);
         if (a is null || !a.IsLive(Clock.Now()))
         {
-            return Results.Text("Artefakt neexistuje.", statusCode: 404);
+            return Results.Text(t["The artifact does not exist."], statusCode: 404);
         }
 
         if (!Access.CanView(u, a))
         {
-            return Results.Text("K tomuto artefaktu nemáš přístup.", statusCode: 403);
+            return Results.Text(t["You do not have access to this artifact."], statusCode: 403);
         }
 
         return Results.Redirect(auth.GrantRedirect(a.Slug, u.Id, r ?? "/"));
@@ -160,8 +180,8 @@ public static class DropApp
             c.SlidingExpiration = true;
             c.LoginPath = "/login";
             c.AccessDeniedPath = "/denied";
-            c.Events.OnRedirectToLogin = ctx => ApiOr(ctx, 401, "Je potřeba přihlášení nebo API token (Authorization: Bearer drop_…).");
-            c.Events.OnRedirectToAccessDenied = ctx => ApiOr(ctx, 403, "Nemáš oprávnění.");
+            c.Events.OnRedirectToLogin = ctx => ApiOr(ctx, 401, TokenAuthHandler.NeedAuth);
+            c.Events.OnRedirectToAccessDenied = ctx => ApiOr(ctx, 403, TokenAuthHandler.NoPermission);
         });
 
         if (options.Oidc is { } oidc)
@@ -193,7 +213,7 @@ public static class DropApp
                 o.Events.OnTokenValidated = ctx => OnOidcLoginAsync(ctx, options);
                 o.Events.OnRemoteFailure = ctx =>
                 {
-                    ctx.Response.Redirect("/denied?reason=" + Uri.EscapeDataString(ctx.Failure?.Message ?? "Přihlášení selhalo."));
+                    ctx.Response.Redirect("/denied?reason=" + Uri.EscapeDataString(ctx.Failure?.Message ?? "The sign-in failed."));
                     ctx.HandleResponse();
                     return Task.CompletedTask;
                 };
@@ -214,7 +234,7 @@ public static class DropApp
         var groups = p.FindAll("groups").Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (options.AllowedGroups.Count > 0 && !options.AllowedGroups.Any(groups.Contains))
         {
-            ctx.Fail("Nejsi členem žádné povolené skupiny.");
+            ctx.Fail("You are not a member of a permitted group.");
             return;
         }
 
@@ -243,25 +263,25 @@ public static class DropApp
 
     private static void LogStartup(ILogger logger, DropOptions o)
     {
-        logger.LogInformation("drop: aplikace {App}, obsah {Mode} {Content}, data {Data}",
+        logger.LogInformation("drop: application {App}, content {Mode} {Content}, data {Data}",
             o.AppOrigin, o.ContentMode, o.ContentMode == ContentMode.Subdomain ? $"*.{o.ContentDomain}" : o.ContentBaseUrl.ToString(), o.DataDir);
         if (o.DevAuth)
         {
-            logger.LogWarning("DROP_DEV_AUTH=true: přihlášení bez ověření (výběr uživatele). Jen pro lokální vývoj!");
+            logger.LogWarning("DROP_DEV_AUTH=true: sign-in without verification (the user selects a name). Use it only for local development.");
         }
 
         if (o.ContentMode == ContentMode.Path)
         {
-            logger.LogInformation("Obsah v režimu cest: HTML artefaktů běží v CSP sandboxu (bez localStorage a cookies). Pro produkci doporučeno DROP_CONTENT_DOMAIN.");
+            logger.LogInformation("The content uses the Path mode: the artifact HTML runs in a CSP sandbox (without localStorage and cookies). For production, DROP_CONTENT_DOMAIN is recommended.");
             if (!o.ContentSecureContext)
             {
-                logger.LogWarning("Obsah není na HTTPS ani localhost: soukromé artefakty se sandboxem nenačtou podsoubory (cookie potřebuje SameSite=None; Secure).");
+                logger.LogWarning("The content is not on HTTPS or localhost: private artifacts in the sandbox cannot load their subresources (the cookie needs SameSite=None; Secure).");
             }
         }
     }
 }
 
-/// <summary>Převede <see cref="DropException"/> a překročení limitu těla na odpověď.</summary>
+/// <summary>Converts a <see cref="DropException"/> and a body that is too large to a response in the language of the request.</summary>
 public sealed class ErrorMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext ctx)
@@ -272,11 +292,14 @@ public sealed class ErrorMiddleware(RequestDelegate next)
         }
         catch (DropException e) when (!ctx.Response.HasStarted)
         {
-            await WriteAsync(ctx, e.Status, e.Message);
+            var t = ctx.RequestServices.GetRequiredService<Localization.Text>();
+            await WriteAsync(ctx, e.Status, t.Format(e.Template, e.Args));
         }
         catch (BadHttpRequestException e) when (!ctx.Response.HasStarted)
         {
-            await WriteAsync(ctx, e.StatusCode, e.StatusCode == 413 ? "Nahrávka je větší, než server dovoluje." : "Neplatný požadavek: " + e.Message);
+            await WriteAsync(ctx, e.StatusCode, e.StatusCode == 413
+                ? ctx.RequestServices.GetRequiredService<Localization.Text>()["The upload is larger than the server permits."]
+                : "Bad request: " + e.Message);
         }
     }
 

@@ -41,7 +41,7 @@ public static class ContentTypes
         return needsCharset ? type + "; charset=utf-8" : type;
     }
 
-    /// <summary>Typy, které prohlížeč vykreslí jako dokument se skripty (HTML, SVG, XML).</summary>
+    /// <summary>The types that a browser shows as a document that can run scripts (HTML, SVG, XML).</summary>
     public static bool IsActiveDocument(string contentType)
     {
         var media = contentType.Split(';')[0].Trim();

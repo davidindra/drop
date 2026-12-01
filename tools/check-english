@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Check that repository files contain no Czech text.
+# The repository language is English (see CLAUDE.md). Czech text is permitted
+# only in the translation file src/Drop/Localization/cs.json.
+#
+# Usage:
+#   tools/check-english                 check all tracked text files
+#   tools/check-english FILE...         check the given files
+#   tools/check-english --staged        check the files in the git index (pre-commit)
+#   tools/check-english --message FILE  check a commit message (commit-msg)
+#
+# Exit status: 0 if no Czech text is found, 1 if Czech text is found.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+# Letters with Czech diacritics. Plain ASCII Czech words are not detected:
+# the rule in CLAUDE.md applies to them too.
+# The letters as Unicode code points, thus this file contains no Czech letters.
+pattern='[\x{e1}\x{10d}\x{10f}\x{e9}\x{11b}\x{ed}\x{148}\x{f3}\x{159}\x{161}\x{165}\x{fa}\x{16f}\x{fd}\x{17e}\x{c1}\x{10c}\x{10e}\x{c9}\x{11a}\x{cd}\x{147}\x{d3}\x{158}\x{160}\x{164}\x{da}\x{16e}\x{dd}\x{17d}]'
+allowed='^src/Drop/Localization/cs\.json$'
+binary='\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|mp3|mp4)$'
+
+fail=0
+report() {
+  echo "check-english: Czech text in $1 (write English; Czech goes only to src/Drop/Localization/cs.json):" >&2
+  echo "$2" | head -n 10 >&2
+  fail=1
+}
+
+skip() { [[ "$1" =~ $allowed || "$1" =~ $binary ]]; }
+
+check_file() {
+  local rel="$1" content="$2"
+  local hits
+  hits=$(printf '%s' "$content" | grep -nP "$pattern" || true)
+  [ -z "$hits" ] || report "$rel" "$hits"
+}
+
+case "${1:-}" in
+  --message)
+    hits=$(grep -vE '^#' "$2" | grep -nP "$pattern" || true)
+    [ -z "$hits" ] || report "commit message" "$hits"
+    ;;
+  --staged)
+    while IFS= read -r f; do
+      skip "$f" || check_file "$f" "$(git show ":$f" 2>/dev/null || true)"
+    done < <(git diff --cached --name-only --diff-filter=ACMR)
+    ;;
+  "")
+    while IFS= read -r f; do
+      [ -f "$f" ] && ! skip "$f" && check_file "$f" "$(cat "$f")"
+    done < <(git ls-files)
+    ;;
+  *)
+    for f in "$@"; do
+      abs="$(realpath -m "$f")"
+      rel="${abs#"$root"/}"
+      [ "$rel" = "$abs" ] && continue # outside of the repository
+      [ -f "$abs" ] && ! skip "$rel" && check_file "$rel" "$(cat "$abs")"
+    done
+    ;;
+esac
+
+exit "$fail"

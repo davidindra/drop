@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Drop.Data;
 
-/// <summary>Dotazy nad databází. Každá metoda si otevře vlastní spojení (pool je v Microsoft.Data.Sqlite).</summary>
+/// <summary>The database queries. Each method opens its own connection (Microsoft.Data.Sqlite keeps a pool).</summary>
 public sealed class Store(Db db)
 {
     private const string ArtifactSelect = """
@@ -13,7 +13,7 @@ public sealed class Store(Db db)
         LEFT JOIN versions v ON v.id = a.current_version_id
         """;
 
-    // ---- uživatelé ----
+    // ---- users ----
 
     public async Task<UserRow?> GetUserAsync(string id)
     {
@@ -30,7 +30,7 @@ public sealed class Store(Db db)
         return rows.AsList();
     }
 
-    /// <summary>Založí nebo aktualizuje uživatele podle (provider, subject) a zapíše přihlášení.</summary>
+    /// <summary>Create or update the user with the given (provider, subject) and record the sign-in.</summary>
     public async Task<UserRow> UpsertUserAsync(string provider, string subject, string? username, string? name, string? email, bool isAdmin)
     {
         await using var c = await db.OpenAsync();
@@ -47,7 +47,7 @@ public sealed class Store(Db db)
             "SELECT * FROM users WHERE provider = @provider AND subject = @subject", new { provider, subject });
     }
 
-    // ---- API tokeny ----
+    // ---- API tokens ----
 
     public async Task InsertTokenAsync(TokenRow t)
     {
@@ -92,7 +92,7 @@ public sealed class Store(Db db)
             new { id, userId, now = Clock.Now() }) > 0;
     }
 
-    // ---- artefakty ----
+    // ---- artifacts ----
 
     public async Task<ArtifactRow?> GetArtifactBySlugAsync(string slug)
     {

@@ -1,0 +1,8 @@
+@model string
+@* The language switch. The labels are language codes, thus they need no translation. *@
+<span class="lang" aria-label="@T["Language"]">
+    @foreach (var code in new[] { "en", "cs" })
+    {
+        <a href="/lang/@code?r=@Uri.EscapeDataString(Model)" class="@(T.Lang == code ? "on" : "")" hreflang="@code" lang="@code">@code.ToUpperInvariant()</a>
+    }
+</span>

@@ -45,7 +45,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         var a = await DropApi.LoadManageableAsync(store, slug, me);
         await DropApi.ApplyPatchAsync(store, me, a,
             new PatchArtifactRequest(title, visibility, null, null, string.IsNullOrEmpty(expires) ? null : expires));
-        // z prohlížeče /v/ zpět do prohlížeče (jen lokální cesta tohoto artefaktu)
+        // from the viewer /v/ back to the viewer (only the local path of this artifact)
         return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
     }
 

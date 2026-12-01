@@ -4,23 +4,22 @@
     var a = Model.A;
     ViewData["Title"] = a.Title;
     var expired = !a.IsLive(Clock.Now());
-    var kindLabel = a.Kind == Kind.Site ? "Web" : a.FileCount == 1 ? "Soubor" : "Soubory";
+    var kindLabel = a.Kind == Kind.Site ? T["Site"] : a.FileCount == 1 ? T["File"] : T["Files"];
     var shareUrl = Model.ViewerUrl;
-    string Files(int n) => n == 1 ? "1 soubor" : n < 5 ? $"{n} soubory" : $"{n} souborů";
 }
-<p class="crumbs"><a href="/">← Moje artefakty</a></p>
+<p class="crumbs"><a href="/">← @T["My artifacts"]</a></p>
 
 @if (Request.Query.ContainsKey("new"))
 {
-    <div class="notice ok">@Icons.Get("check") <span><strong>Nahráno.</strong> Odkaz je připravený, zkopíruj ho a pošli dál.</span></div>
+    <div class="notice ok">@Icons.Get("check") <span><strong>@T["Uploaded."]</strong> @T["The link is ready. Copy it and send it."]</span></div>
 }
 else if (Request.Query.ContainsKey("updated"))
 {
-    <div class="notice ok">@Icons.Get("check") <span><strong>Nová verze nahrána.</strong> Odkaz zůstal stejný.</span></div>
+    <div class="notice ok">@Icons.Get("check") <span><strong>@T["The new version is uploaded."]</strong> @T["The link did not change."]</span></div>
 }
 @if (expired)
 {
-    <div class="notice warn">@Icons.Get("clock") <span>Artefakt vypršel a odkaz nefunguje. Prodloužit ho jde v nastavení (ozubené kolečko).</span></div>
+    <div class="notice warn">@Icons.Get("clock") <span>@T["The artifact has expired and the link does not work. You can extend it in the settings (the cogwheel)."]</span></div>
 }
 
 <div class="art-head">
@@ -30,23 +29,23 @@ else if (Request.Query.ContainsKey("updated"))
             <span>@a.Title</span>
             @if (Model.CanManage)
             {
-                <button type="button" class="icon-btn" data-rename title="Přejmenovat" aria-label="Přejmenovat">@Icons.Get("edit", 18)</button>
+                <button type="button" class="icon-btn" data-rename title="@T["Rename"]" aria-label="@T["Rename"]">@Icons.Get("edit", 18)</button>
             }
         </h1>
         @if (Model.CanManage)
         {
             <form method="post" asp-page-handler="Settings" class="rename-form" data-rename-form hidden>
-                <input name="title" value="@a.Title" maxlength="200" required aria-label="Nový název">
-                <button class="primary">Uložit</button>
-                <button type="button" class="link" data-rename-cancel>Zrušit</button>
+                <input name="title" value="@a.Title" maxlength="200" required aria-label="@T["New title"]">
+                <button class="primary">@T["Save"]</button>
+                <button type="button" class="link" data-rename-cancel>@T["Cancel"]</button>
             </form>
         }
-        <p class="muted">@kindLabel · @Files(a.FileCount ?? 0) · @Format.Size(a.TotalSize ?? 0)
-            · nahrál(a) @a.OwnerName <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
-            @if (a.VersionNumber > 1) { <text> · verze @a.VersionNumber</text> }</p>
+        <p class="muted">@kindLabel · @T.Plural(a.FileCount ?? 0, "{0} file", "{0} files") · @T.Size(a.TotalSize ?? 0)
+            · @T.Format("uploaded by {0}", a.OwnerName) <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
+            @if (a.VersionNumber > 1) { <text> · @T.Format("version {0}", a.VersionNumber)</text> }</p>
     </div>
     <div class="art-actions">
-        <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
+        <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>
         @if (Model.CanManage)
         {
             <partial name="_SettingsMenu" model="new SettingsMenu(a, false)" />
@@ -56,20 +55,20 @@ else if (Request.Query.ContainsKey("updated"))
 
 <section class="card share">
     <div class="copyrow">
-        <input readonly value="@shareUrl" id="url" aria-label="Odkaz">
-        <button type="button" class="primary" data-copy="#url">@Icons.Get("copy") Kopírovat odkaz</button>
-        <a class="button" href="@shareUrl" target="_blank" rel="noopener">@Icons.Get("open") Otevřít</a>
+        <input readonly value="@shareUrl" id="url" aria-label="@T["Link"]">
+        <button type="button" class="primary" data-copy="#url">@Icons.Get("copy") @T["Copy the link"]</button>
+        <a class="button" href="@shareUrl" target="_blank" rel="noopener">@Icons.Get("open") @T["Open"]</a>
         @if (Model.FileUrl is not null)
         {
-            <a class="button" href="@(Model.FileUrl)?download=1" title="Stáhnout">@Icons.Get("download")</a>
+            <a class="button" href="@(Model.FileUrl)?download=1" title="@T["Download"]">@Icons.Get("download")</a>
         }
     </div>
     <p class="muted small share-who">@Icons.Get(Icons.ForVisibility(a.Visibility), 14)
         @(a.Visibility switch
         {
-            Visibility.Public => "Odkaz funguje pro kohokoli, i bez přihlášení.",
-            Visibility.Users => "Odkaz funguje pro přihlášené uživatele.",
-            _ => "Odkaz funguje jen pro tebe.",
+            Visibility.Public => T["The link works for all persons, also without a sign-in."],
+            Visibility.Users => T["The link works for signed-in users."],
+            _ => T["The link works only for you."],
         })
     </p>
 </section>
@@ -78,8 +77,8 @@ else if (Request.Query.ContainsKey("updated"))
 {
     <section class="card" id="replace" data-revealable hidden="@(!Request.Query.ContainsKey("replace"))">
         <div class="card-head">
-            <h2>Nahrát novou verzi</h2>
-            <button type="button" class="icon-btn" data-hide="#replace" aria-label="Zavřít">✕</button>
+            <h2>@T["Upload a new version"]</h2>
+            <button type="button" class="icon-btn" data-hide="#replace" aria-label="@T["Close"]">✕</button>
         </div>
         <partial name="_Upload" model="@UploadWidget.Version(a.Slug)" />
     </section>
@@ -88,20 +87,20 @@ else if (Request.Query.ContainsKey("updated"))
 @if (a.Kind == Kind.Site && Model.Frame is { } frame)
 {
     <section class="preview">
-        <iframe src="@frame.Url" title="Náhled: @a.Title" sandbox="@frame.SandboxAttr" allow="fullscreen; clipboard-write" loading="lazy"></iframe>
+        <iframe src="@frame.Url" title="@T.Format("Preview: {0}", a.Title)" sandbox="@frame.SandboxAttr" allow="fullscreen; clipboard-write" loading="lazy"></iframe>
     </section>
 }
 
-@* U webu je hlavní náhled a soubory jsou sbalené, u souborů je seznam rovnou rozbalený. *@
+@* A site shows the preview and the collapsed file list. Files show the expanded file list. *@
 <details class="card" open="@(a.Kind != Kind.Site)">
-    <summary><h2>@(Model.Files.Count == 1 ? "Soubor (1)" : $"Soubory ({Model.Files.Count})")</h2></summary>
+    <summary><h2>@T.Format(Model.Files.Count == 1 ? "File ({0})" : "Files ({0})", Model.Files.Count)</h2></summary>
     <ul class="files">
         @foreach (var f in Model.Files)
         {
             <li>
                 <a href="@Model.Urls.File(a.Slug, f.Path)" target="_blank" rel="noopener">@f.Path</a>
-                @if (f.Path == a.EntryPath && a.Kind == Kind.Site) { <span class="badge">úvodní stránka</span> }
-                <span class="muted small">@Format.Size(f.Size)</span>
+                @if (f.Path == a.EntryPath && a.Kind == Kind.Site) { <span class="badge">@T["start page"]</span> }
+                <span class="muted small">@T.Size(f.Size)</span>
             </li>
         }
     </ul>
@@ -110,13 +109,13 @@ else if (Request.Query.ContainsKey("updated"))
 @if (Model.Versions.Count > 1)
 {
     <details class="card">
-        <summary><h2>Historie verzí (@Model.Versions.Count)</h2></summary>
+        <summary><h2>@T.Format("Version history ({0})", Model.Versions.Count)</h2></summary>
         <ul class="files">
             @foreach (var v in Model.Versions)
             {
                 <li>
-                    <span>Verze @v.Number@(v.Id == a.CurrentVersionId ? " (aktuální)" : "")</span>
-                    <span class="muted small"><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time> · @v.FileCount soub. · @Format.Size(v.TotalSize) · @(v.CreatedVia == "api" ? "přes API" : "z webu")</span>
+                    <span>@T.Format("Version {0}", v.Number)@(v.Id == a.CurrentVersionId ? " " + T["(current)"] : "")</span>
+                    <span class="muted small"><time datetime="@Clock.Iso(v.CreatedAt)">@Clock.Iso(v.CreatedAt)</time> · @T.Plural(v.FileCount, "{0} file", "{0} files") · @T.Size(v.TotalSize) · @(v.CreatedVia == "api" ? T["from the API"] : T["from the web"])</span>
                 </li>
             }
         </ul>

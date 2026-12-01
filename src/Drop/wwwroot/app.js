@@ -1,7 +1,20 @@
-// drop — chování webového rozhraní (bez frameworku; CSP povoluje jen tento soubor).
+// drop: the behavior of the web user interface (no framework; the CSP permits only this file).
 (() => {
   "use strict";
   const csrf = document.querySelector('meta[name="drop-csrf"]')?.content ?? "";
+  const lang = document.documentElement.lang || "en";
+
+  // Translations: the layout puts the Czech dictionary into #drop-i18n (empty for English).
+  let i18n = {};
+  try { i18n = JSON.parse(document.getElementById("drop-i18n")?.textContent || "{}"); } catch { i18n = {}; }
+  const fill = (s, args) => s.replace(/\{(\d)\}/g, (_, i) => String(args[i]));
+  const t = (en, ...args) => fill(i18n.strings?.[en] ?? en, args);
+  // English has two plural forms (1, other); Czech has three (1, 2-4, 5 and more).
+  const plural = (n, one, other) => {
+    const forms = i18n.plurals?.[one];
+    const form = forms ? (n === 1 ? forms[0] : n >= 2 && n <= 4 ? forms[1] : forms[2]) : (n === 1 ? one : other);
+    return fill(form, [n]);
+  };
   const toastEl = document.querySelector(".toast");
   let toastTimer;
   const toast = (msg) => {
@@ -12,21 +25,21 @@
     toastTimer = setTimeout(() => (toastEl.hidden = true), 2200);
   };
 
-  // Časy: ISO → místní čas uživatele.
-  const fmt = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "medium", timeStyle: "short" });
-  for (const t of document.querySelectorAll("time[datetime]")) {
-    const d = new Date(t.getAttribute("datetime"));
-    if (!isNaN(d)) { t.textContent = fmt.format(d); t.title = d.toLocaleString("cs-CZ"); }
+  // Times: ISO to the local time of the user.
+  const fmt = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
+  for (const el of document.querySelectorAll("time[datetime]")) {
+    const d = new Date(el.getAttribute("datetime"));
+    if (!isNaN(d)) { el.textContent = fmt.format(d); el.title = d.toLocaleString(lang); }
   }
 
-  // Kopírování: z inputu (data-copy="#id") nebo přímo text (data-copy-text).
+  // Copy: from an input (data-copy="#id") or a text (data-copy-text).
   const copy = async (text) => {
     try { await navigator.clipboard.writeText(text); }
     catch {
       const ta = Object.assign(document.createElement("textarea"), { value: text });
       document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
     }
-    toast("Odkaz zkopírován");
+    toast(t("The link is copied"));
   };
   for (const b of document.querySelectorAll("[data-copy]")) {
     b.addEventListener("click", () => { const i = document.querySelector(b.dataset.copy); i.select(); copy(i.value); });
@@ -36,7 +49,7 @@
   }
   for (const i of document.querySelectorAll(".copyrow input[readonly]")) i.addEventListener("focus", () => i.select());
 
-  // Potvrzení nebezpečných akcí, okamžité uložení voleb.
+  // Confirm dangerous actions. Save the options immediately.
   for (const f of document.querySelectorAll("form[data-confirm]")) {
     f.addEventListener("submit", (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
   }
@@ -44,17 +57,17 @@
     c.addEventListener("change", () => { if (c.value !== "") c.form.requestSubmit(); });
   }
 
-  // Prohlížeč: celá obrazovka pro iframe s obsahem.
+  // Viewer: full screen for the iframe with the content.
   document.querySelector("[data-fullscreen]")?.addEventListener("click", () => document.querySelector(".vframe")?.requestFullscreen?.());
 
-  // Menu pod ozubeným kolečkem: zavřít kliknutím mimo nebo Esc.
+  // The menu below the cogwheel: close it with a click outside or with Esc.
   for (const m of document.querySelectorAll("details[data-menu]")) {
     document.addEventListener("click", (e) => { if (m.open && !m.contains(e.target)) m.open = false; });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") m.open = false; });
-    // klik do iframu s obsahem se do dokumentu nepropíše, jen okno ztratí fokus
+    // a click into the content iframe does not get to the document; only the window loses the focus
     window.addEventListener("blur", () => { if (document.activeElement?.tagName === "IFRAME") m.open = false; });
   }
-  // Skryté sekce (nahrání nové verze): data-reveal ukáže, data-hide schová.
+  // Hidden sections (upload of a new version): data-reveal shows them, data-hide hides them.
   const reveal = (sel) => {
     const el = document.querySelector(sel);
     if (!el) return;
@@ -66,7 +79,7 @@
   for (const b of document.querySelectorAll("[data-reveal]")) b.addEventListener("click", () => reveal(b.dataset.reveal));
   for (const b of document.querySelectorAll("[data-hide]")) b.addEventListener("click", () => { document.querySelector(b.dataset.hide).hidden = true; });
 
-  // Lightbox pro obrázky v prohlížeči souborů: ←/→, Esc, swipe, stažení.
+  // Lightbox for the images in the file viewer: arrow keys, Esc, swipe, download.
   const lb = document.querySelector(".lightbox");
   const lbItems = [...document.querySelectorAll("[data-lightbox]")];
   if (lb && lbItems.length) {
@@ -96,7 +109,7 @@
     lb.addEventListener("touchend", (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1)); x0 = null; });
   }
 
-  // Přejmenování: tužka za názvem přepne nadpis na formulář.
+  // Rename: the pencil after the title changes the heading to a form.
   const renameForm = document.querySelector("[data-rename-form]");
   if (renameForm) {
     const title = document.querySelector("[data-title]");
@@ -111,11 +124,11 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
   }
 
-  // Nahrávání.
+  // Upload.
   const uploaders = [...document.querySelectorAll("form.uploader")];
   uploaders.forEach(setupUploader);
 
-  // Přetažení kamkoli na stránku a vložení (Ctrl+V) jde do prvního nahrávače.
+  // A drop anywhere on the page and a paste (Ctrl+V) go to the first uploader.
   const main = uploaders[0];
   if (main) {
     let depth = 0;
@@ -171,7 +184,7 @@
     }
     form.querySelector(".clear").addEventListener("click", () => setFiles([]));
 
-    // Přetažení přímo na nahrávač (např. „nahradit obsah“ na detailu, když jich je víc).
+    // A drop directly on an uploader (for example "replace the content" on the detail page).
     if (form !== uploaders[0]) {
       zone.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.add("over"); });
       zone.addEventListener("dragleave", () => zone.classList.remove("over"));
@@ -194,7 +207,7 @@
       form.querySelector(".staged-files").hidden = files.length < 2;
       unpack.hidden = !d.archive;
       const title = form.querySelector("input[name=title]");
-      if (title) title.placeholder = d.suggestedTitle ? `Doplní se sám: ${d.suggestedTitle}` : "Doplní se sám";
+      if (title) title.placeholder = d.suggestedTitle ? t("Automatic: {0}", d.suggestedTitle) : t("Automatic");
     }
 
     form.addEventListener("submit", (e) => {
@@ -216,7 +229,7 @@
         if (!ev.lengthComputable) return;
         const pct = Math.round((ev.loaded / ev.total) * 100);
         bar.firstElementChild.style.width = pct + "%";
-        submitLabel.textContent = pct < 100 ? `Nahrávám… ${pct} %` : "Zpracovávám…";
+        submitLabel.textContent = pct < 100 ? t("Uploading… {0} %", pct) : t("Processing…");
       };
       xhr.onload = () => {
         let body = {};
@@ -224,10 +237,10 @@
         if (xhr.status >= 200 && xhr.status < 300) {
           location.href = form.dataset.mode === "new" ? `/a/${body.id}?new=1` : `${location.pathname}?updated=1`;
         } else {
-          fail(body.error || `Nahrání selhalo (HTTP ${xhr.status}).`);
+          fail(body.error || t("The upload failed (HTTP {0}).", xhr.status));
         }
       };
-      xhr.onerror = () => fail("Spojení se serverem selhalo.");
+      xhr.onerror = () => fail(t("The connection to the server failed."));
       error.hidden = true;
       bar.hidden = false;
       bar.firstElementChild.style.width = "0";
@@ -244,7 +257,7 @@
     }
   }
 
-  // Co se z výběru stane (stejná pravidla jako na serveru, jen pro náhled).
+  // What the selection becomes (the same rules as on the server, only for the preview).
   function describe(files) {
     const total = files.reduce((s, f) => s + f.file.size, 0);
     let paths = files.map((f) => f.path.replace(/^\/+/, ""));
@@ -256,14 +269,14 @@
     const one = files.length === 1;
     const name = files[0].path.split("/").pop();
     if (one && /\.(zip|tar\.gz|tgz|tar)$/i.test(name)) {
-      return { icon: "files", title: name, sub: `Archiv · ${size(total)}`, archive: true, suggestedTitle: name };
+      return { icon: "files", title: name, sub: `${t("Archive")} · ${size(total)}`, archive: true, suggestedTitle: name };
     }
     const index = paths.find((p) => /^index\.html?$/i.test(p));
     if (index || (one && /\.html?$/i.test(name))) {
-      return { icon: "web", title: "Web", sub: `${count(files.length)} · ${size(total)} · otevře se ${index ?? name}`, suggestedTitle: root ?? (one ? name : "název stránky") };
+      return { icon: "web", title: t("Site"), sub: `${count(files.length)} · ${size(total)} · ${t("opens {0}", index ?? name)}`, suggestedTitle: root ?? (one ? name : t("the page title")) };
     }
-    if (one) return { icon: "file", title: name, sub: `Soubor ke stažení · ${size(total)}`, suggestedTitle: name };
-    return { icon: "files", title: root ?? count(files.length), sub: `${count(files.length)} ke stažení · ${size(total)}`, suggestedTitle: root };
+    if (one) return { icon: "file", title: name, sub: `${t("File to download")} · ${size(total)}`, suggestedTitle: name };
+    return { icon: "files", title: root ?? count(files.length), sub: `${t("{0} to download", count(files.length))} · ${size(total)}`, suggestedTitle: root };
   }
 
   async function filesFromDrop(dt) {
@@ -288,12 +301,12 @@
     }
   }
 
-  function count(n) { return n === 1 ? "1 soubor" : n < 5 ? `${n} soubory` : `${n} souborů`; }
+  function count(n) { return plural(n, "{0} file", "{0} files"); }
 
   function size(b) {
     const u = ["B", "kB", "MB", "GB"]; let i = 0;
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
-    return (i ? b.toFixed(b < 10 ? 1 : 0).replace(".", ",") : b) + " " + u[i];
+    return (i ? b.toFixed(b < 10 ? 1 : 0).replace(".", lang === "cs" ? "," : ".") : b) + " " + u[i];
   }
 
   function icon(name) {

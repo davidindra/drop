@@ -1,15 +1,15 @@
-# drop — produkční nasazení za reverzní proxy (NPM). Proxy musí předávat hlavičku Host
-# beze změny a X-Forwarded-Proto; obě jména (aplikace i *.obsah) míří na tento kontejner.
+# drop: production deployment behind a reverse proxy (NPM). The proxy must send the Host header
+# without a change, and X-Forwarded-Proto. The two names (the application and *.content) go to this container.
 services:
   drop:
-    image: ghcr.io/davidindra/drop:edge   # pro klid připnout na verzi, např. :0.1
+    image: ghcr.io/davidindra/drop:edge   # for stability, use a fixed version, for example :0.1
     container_name: drop
     restart: unless-stopped
     env_file: drop.env
     ports:
-      - "127.0.0.1:8080:8080"              # upravit podle toho, kudy na kontejner jde NPM
+      - "127.0.0.1:8080:8080"              # change this to the address that NPM uses for the container
     volumes:
-      - ./data:/data                       # vlastník 1654:1654 (uživatel v image)
+      - ./data:/data                       # owner 1654:1654 (the user in the image)
     read_only: true
     tmpfs:
       - /tmp

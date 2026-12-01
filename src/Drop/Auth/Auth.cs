@@ -38,7 +38,7 @@ public static class DropClaims
     }
 }
 
-/// <summary>Přihlášený uživatel aktuálního požadavku.</summary>
+/// <summary>The signed-in user of the current request.</summary>
 public sealed record CurrentUser(string Id, string Name, bool IsAdmin, bool ViaCookie)
 {
     public static CurrentUser? From(ClaimsPrincipal principal)
@@ -64,7 +64,7 @@ public sealed record CurrentUser(string Id, string Name, bool IsAdmin, bool ViaC
     public static CurrentUser FromRow(UserRow u, bool viaCookie) => new(u.Id, u.DisplayName, u.IsAdmin, viaCookie);
 
     public static CurrentUser Require(HttpContext ctx) =>
-        From(ctx.User) ?? throw new Storage.DropException(401, "Nepřihlášen.");
+        From(ctx.User) ?? throw new Storage.DropException(401, "You are not signed in.");
 }
 
 public static class Access
@@ -79,7 +79,7 @@ public static class Access
     public static bool CanManage(CurrentUser user, ArtifactRow a) => user.Id == a.OwnerId || user.IsAdmin;
 }
 
-/// <summary>Osobní API tokeny <c>drop_…</c>; v databázi je jen jejich SHA-256.</summary>
+/// <summary>Personal API tokens <c>drop_…</c>. The database keeps only their SHA-256.</summary>
 public sealed class TokenService(Store store)
 {
     private const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -126,7 +126,7 @@ public sealed class TokenService(Store store)
         return f.User;
     }
 
-    /// <summary>Token z hlavičky <c>Authorization: Bearer …</c>, nebo null.</summary>
+    /// <summary>The token from the <c>Authorization: Bearer …</c> header, or null.</summary>
     public static string? FromHeader(HttpRequest request)
     {
         var h = request.Headers.Authorization.ToString();
@@ -137,9 +137,12 @@ public sealed class TokenService(Store store)
 }
 
 public sealed class TokenAuthHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, TokenService tokens)
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, TokenService tokens, Localization.Text t)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
+    public const string NeedAuth = "Sign in or send an API token (Authorization: Bearer drop_…).";
+    public const string NoPermission = "You do not have permission.";
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var plain = TokenService.FromHeader(Request);
@@ -150,7 +153,7 @@ public sealed class TokenAuthHandler(
 
         var user = await tokens.ValidateAsync(plain);
         return user is null
-            ? AuthenticateResult.Fail("Neplatný nebo zneplatněný token.")
+            ? AuthenticateResult.Fail("The token is not valid or it is revoked.")
             : AuthenticateResult.Success(new AuthenticationTicket(DropClaims.Principal(user, Schemes.Token), Schemes.Token));
     }
 
@@ -158,12 +161,12 @@ public sealed class TokenAuthHandler(
     {
         Response.StatusCode = 401;
         Response.Headers.WWWAuthenticate = "Bearer realm=\"drop\"";
-        await Response.WriteAsJsonAsync(new { error = "Je potřeba přihlášení nebo API token (Authorization: Bearer drop_…)." });
+        await Response.WriteAsJsonAsync(new { error = t[NeedAuth] });
     }
 
     protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
     {
         Response.StatusCode = 403;
-        await Response.WriteAsJsonAsync(new { error = "Nemáš oprávnění." });
+        await Response.WriteAsJsonAsync(new { error = t[NoPermission] });
     }
 }

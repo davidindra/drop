@@ -5,13 +5,14 @@
     var a = Model.A;
 }
 <!doctype html>
-<html lang="cs">
+<html lang="@T.Lang">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@a.Title · drop</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    <script type="application/json" id="drop-i18n">@Html.Raw(T.ClientJson())</script>
 </head>
 <body class="viewer@(Model.FilesMode ? " viewer-files" : "")">
 <header class="vbar">
@@ -20,16 +21,16 @@
         <strong title="@a.Title">@a.Title</strong>
         <span class="muted small">@a.OwnerName · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time></span>
     </div>
-    <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
+    <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>
     <div class="vbar-actions">
-        <button type="button" class="icon-btn" data-copy-text="@Model.ShareUrl" title="Kopírovat odkaz">@Icons.Get("copy")<span class="lbl-wide">Kopírovat odkaz</span></button>
+        <button type="button" class="icon-btn" data-copy-text="@Model.ShareUrl" title="@T["Copy the link"]">@Icons.Get("copy")<span class="lbl-wide">@T["Copy the link"]</span></button>
         @if (Model.DownloadUrl is not null)
         {
-            <a class="icon-btn" href="@Model.DownloadUrl" title="Stáhnout">@Icons.Get("download")<span class="lbl-wide">Stáhnout</span></a>
+            <a class="icon-btn" href="@Model.DownloadUrl" title="@T["Download"]">@Icons.Get("download")<span class="lbl-wide">@T["Download"]</span></a>
         }
         @if (!Model.FilesMode)
         {
-            <button type="button" class="icon-btn" data-fullscreen title="Celá obrazovka">@Icons.Get("expand")</button>
+            <button type="button" class="icon-btn" data-fullscreen title="@T["Full screen"]">@Icons.Get("expand")</button>
         }
         @if (Model.CanManage)
         {
@@ -37,7 +38,7 @@
         }
         else if (Model.Me is null)
         {
-            <a class="icon-btn" href="/login?returnUrl=@Uri.EscapeDataString("/v/" + a.Slug)" title="Přihlásit">Přihlásit</a>
+            <a class="icon-btn" href="/login?returnUrl=@Uri.EscapeDataString("/v/" + a.Slug)" title="@T["Sign in"]">@T["Sign in"]</a>
         }
     </div>
 </header>
@@ -56,13 +57,12 @@ else
     var texts = files.Where(f => f.Category == FileCategory.Text).ToList();
     var docs = files.Where(f => f.Category is FileCategory.Pdf or FileCategory.Other).ToList();
     var single = files.Count == 1;
-    string Count(int n) => n == 1 ? "1 soubor" : n < 5 ? $"{n} soubory" : $"{n} souborů";
     <main class="vfiles@(single ? " single" : "")">
         @if (!single)
         {
             <div class="vfiles-head">
-                <span class="muted">@Count(files.Count) · @Format.Size(Model.TotalSize)</span>
-                <a class="button" href="@Model.ZipUrl">@Icons.Get("download", 16) Stáhnout vše (.zip)</a>
+                <span class="muted">@T.Plural(files.Count, "{0} file", "{0} files") · @T.Size(Model.TotalSize)</span>
+                <a class="button" href="@Model.ZipUrl">@Icons.Get("download", 16) @T["Download all (.zip)"]</a>
             </div>
         }
 
@@ -76,7 +76,7 @@ else
         else if (images.Count > 0)
         {
             <section class="vsec">
-                @if (!single) { <h2>Obrázky <span class="muted">(@images.Count)</span></h2> }
+                @if (!single) { <h2>@T["Images"] <span class="muted">(@images.Count)</span></h2> }
                 <div class="gallery">
                     @foreach (var img in images)
                     {
@@ -92,13 +92,13 @@ else
         @if (videos.Count > 0)
         {
             <section class="vsec">
-                @if (!single) { <h2>Video <span class="muted">(@videos.Count)</span></h2> }
+                @if (!single) { <h2>@T["Video"] <span class="muted">(@videos.Count)</span></h2> }
                 @foreach (var v in videos)
                 {
                     <div class="media">
                         <video src="@v.Url" controls preload="metadata"></video>
-                        <div class="media-meta"><span>@v.Path</span><span class="muted small">@Format.Size(v.Size)</span>
-                            <a class="icon-btn" href="@v.DownloadUrl" title="Stáhnout">@Icons.Get("download", 16)</a></div>
+                        <div class="media-meta"><span>@v.Path</span><span class="muted small">@T.Size(v.Size)</span>
+                            <a class="icon-btn" href="@v.DownloadUrl" title="@T["Download"]">@Icons.Get("download", 16)</a></div>
                     </div>
                 }
             </section>
@@ -107,15 +107,15 @@ else
         @if (audios.Count > 0)
         {
             <section class="vsec">
-                @if (!single) { <h2>Zvuk <span class="muted">(@audios.Count)</span></h2> }
+                @if (!single) { <h2>@T["Audio"] <span class="muted">(@audios.Count)</span></h2> }
                 <ul class="vlist">
                     @foreach (var au in audios)
                     {
                         <li class="audio">
                             <span class="vlist-ic">@Icons.Get("music", 20)</span>
                             <div class="vlist-main"><span>@au.Path</span><audio src="@au.Url" controls preload="none"></audio></div>
-                            <span class="muted small">@Format.Size(au.Size)</span>
-                            <a class="icon-btn" href="@au.DownloadUrl" title="Stáhnout">@Icons.Get("download", 16)</a>
+                            <span class="muted small">@T.Size(au.Size)</span>
+                            <a class="icon-btn" href="@au.DownloadUrl" title="@T["Download"]">@Icons.Get("download", 16)</a>
                         </li>
                     }
                 </ul>
@@ -125,14 +125,14 @@ else
         @if (texts.Count > 0)
         {
             <section class="vsec">
-                @if (!single) { <h2>Texty <span class="muted">(@texts.Count)</span></h2> }
+                @if (!single) { <h2>@T["Texts"] <span class="muted">(@texts.Count)</span></h2> }
                 @foreach (var t in texts)
                 {
                     <details class="textfile" open="@(single || texts.Count == 1)">
-                        <summary><span>@Icons.Get("file", 16) @t.Path</span><span class="muted small">@Format.Size(t.Size)</span>
-                            <a class="icon-btn" href="@t.DownloadUrl" title="Stáhnout">@Icons.Get("download", 16)</a></summary>
+                        <summary><span>@Icons.Get("file", 16) @t.Path</span><span class="muted small">@T.Size(t.Size)</span>
+                            <a class="icon-btn" href="@t.DownloadUrl" title="@T["Download"]">@Icons.Get("download", 16)</a></summary>
                         <pre>@t.Text</pre>
-                        @if (t.Truncated) { <p class="muted small">Zobrazen jen začátek souboru. <a href="@t.DownloadUrl">Stáhnout celý</a></p> }
+                        @if (t.Truncated) { <p class="muted small">@T["Only the start of the file is shown."] <a href="@t.DownloadUrl">@T["Download the full file"]</a></p> }
                     </details>
                 }
             </section>
@@ -141,18 +141,18 @@ else
         @if (docs.Count > 0)
         {
             <section class="vsec">
-                @if (!single) { <h2>@(images.Count + videos.Count + audios.Count + texts.Count == 0 ? "Soubory" : "Další soubory") <span class="muted">(@docs.Count)</span></h2> }
+                @if (!single) { <h2>@(images.Count + videos.Count + audios.Count + texts.Count == 0 ? T["Files"] : T["Other files"]) <span class="muted">(@docs.Count)</span></h2> }
                 <ul class="vlist">
                     @foreach (var d in docs)
                     {
                         <li>
                             <span class="vlist-ic">@Icons.Get(d.Category == FileCategory.Pdf ? "pdf" : "file", 20)</span>
-                            <div class="vlist-main"><span>@d.Path</span><span class="muted small">@d.ContentType · @Format.Size(d.Size)</span></div>
+                            <div class="vlist-main"><span>@d.Path</span><span class="muted small">@d.ContentType · @T.Size(d.Size)</span></div>
                             @if (d.Category == FileCategory.Pdf)
                             {
-                                <a class="button" href="@d.ViewerUrl">Zobrazit</a>
+                                <a class="button" href="@d.ViewerUrl">@T["Show"]</a>
                             }
-                            <a class="button@(single ? " primary" : "")" href="@d.DownloadUrl">@Icons.Get("download", 16) Stáhnout</a>
+                            <a class="button@(single ? " primary" : "")" href="@d.DownloadUrl">@Icons.Get("download", 16) @T["Download"]</a>
                         </li>
                     }
                 </ul>
@@ -160,13 +160,13 @@ else
         }
     </main>
 
-    <div class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Náhled obrázku">
-        <button type="button" class="lb-btn lb-close" data-lb="close" aria-label="Zavřít">✕</button>
-        <button type="button" class="lb-btn lb-prev" data-lb="prev" aria-label="Předchozí">‹</button>
+    <div class="lightbox" hidden role="dialog" aria-modal="true" aria-label="@T["Image preview"]">
+        <button type="button" class="lb-btn lb-close" data-lb="close" aria-label="@T["Close"]">✕</button>
+        <button type="button" class="lb-btn lb-prev" data-lb="prev" aria-label="@T["Previous"]">‹</button>
         <img alt="">
-        <button type="button" class="lb-btn lb-next" data-lb="next" aria-label="Další">›</button>
+        <button type="button" class="lb-btn lb-next" data-lb="next" aria-label="@T["Next"]">›</button>
         <div class="lb-bar"><span class="lb-name"></span><span class="lb-count muted"></span>
-            <a class="button lb-dl" href="#">@Icons.Get("download", 16) Stáhnout</a></div>
+            <a class="button lb-dl" href="#">@Icons.Get("download", 16) @T["Download"]</a></div>
     </div>
 }
 <div class="toast" role="status" aria-live="polite" hidden></div>

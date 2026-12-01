@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# drop — nahrání souboru nebo adresáře (HTML web, report, obrázek, PDF…) na drop a vypsání odkazu.
+# drop: upload a file or a directory (HTML site, report, image, PDF…) to drop and print the link.
 #
-#   drop <soubor|adresář> [--name "…"] [--public|--private] [--expires 7d] [--entry index.html]
-#   drop <soubor|adresář> --update <id>      nová verze, odkaz zůstane stejný
-#   drop ls [hledání]                         moje artefakty
-#   drop info <id>                            detail (soubory, verze) jako JSON
+#   drop <file|directory> [--name "…"] [--public|--private] [--expires 7d] [--entry index.html]
+#   drop <file|directory> --update <id>     a new version; the link stays the same
+#   drop ls [search]                         my artifacts
+#   drop info <id>                           the details (files, versions) as JSON
 #   drop set <id> [--name …] [--public|--users|--private] [--expires 7d|never]
-#   drop rm <id>                              smazání
+#   drop rm <id>                             delete
 #
-# Adresář s index.html (nebo jeden .html soubor) = web, jinak soubory ke stažení.
-# Výchozí viditelnost: přihlášení uživatelé; --public = kdokoli s odkazem.
-# Výstup: odkaz na prohlížeč (https://…/v/<id>); --json vypíše celou odpověď API.
+# A directory with index.html (or one .html file) becomes a site; all other uploads become files.
+# The default visibility is signed-in users; --public gives access to all persons with the link.
+# Output: the link to the viewer (https://…/v/<id>); --json prints the full API response.
 #
-# Nastavení: DROP_SERVER (výchozí https://drop.davidindra.cz), token v DROP_TOKEN,
-# nebo v souboru DROP_TOKEN_FILE (výchozí ~/.config/drop/token). Token si vytvoříš
-# ve webu v sekci API tokeny. Zdroj: https://github.com/davidindra/drop/blob/main/tools/drop
+# Settings: DROP_SERVER (default https://drop.davidindra.cz), the token in DROP_TOKEN or in the
+# file DROP_TOKEN_FILE (default ~/.config/drop/token). Create the token in the web user
+# interface, section API tokens. Source: https://github.com/davidindra/drop/blob/main/tools/drop
 set -euo pipefail
 
 SERVER="${DROP_SERVER:-https://drop.davidindra.cz}"
@@ -27,14 +27,14 @@ die() { echo "drop: $*" >&2; exit 1; }
 token() {
   if [ -n "${DROP_TOKEN:-}" ]; then printf '%s' "$DROP_TOKEN"; return; fi
   f="${DROP_TOKEN_FILE:-$HOME/.config/drop/token}"
-  [ -r "$f" ] || die "chybí token: nastav DROP_TOKEN nebo ulož token do $f (vytvoříš ho na $SERVER/tokens)"
+  [ -r "$f" ] || die "the token is missing: set DROP_TOKEN or put the token into $f (create it at $SERVER/tokens)"
   tr -d ' \n\r' < "$f"
 }
 
-# curl s tokenem; při HTTP chybě vypíše hlášku serveru a skončí
+# curl with the token; on an HTTP error, print the server message and stop
 call() {
   out=$(mktemp)
-  code=$(curl -sS -o "$out" -w '%{http_code}' -H "Authorization: Bearer $(token)" -H 'Accept: application/json' "$@") || { rm -f "$out"; die "spojení s $SERVER selhalo"; }
+  code=$(curl -sS -o "$out" -w '%{http_code}' -H "Authorization: Bearer $(token)" -H 'Accept: application/json' "$@") || { rm -f "$out"; die "the connection to $SERVER failed"; }
   if [ "$code" -ge 400 ]; then
     msg=$(python3 -c 'import sys,json; print(json.load(open(sys.argv[1])).get("error",""))' "$out" 2>/dev/null || true)
     rm -f "$out"
@@ -45,15 +45,15 @@ call() {
 
 urlenc() { python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
 
-# vypíše odkaz (nebo celý JSON s --json)
+# print the link (or the full JSON with --json)
 show() {
   if [ "$JSON" = 1 ]; then cat; else
     python3 -c '
 import sys, json
 a = json.load(sys.stdin)
 print(a["url"])
-extra = [a["kind"] == "site" and "web" or "%s soub." % a["files"], a["visibility"], "verze %s" % a["version"], "id " + a["id"]]
-if a.get("fileUrl"): extra.append("soubor " + a["fileUrl"])
+extra = [a["kind"] == "site" and "site" or "%s files" % a["files"], a["visibility"], "version %s" % a["version"], "id " + a["id"]]
+if a.get("fileUrl"): extra.append("file " + a["fileUrl"])
 print("  " + " · ".join(extra), file=sys.stderr)'
   fi
 }
@@ -76,8 +76,8 @@ parse_opts() {
       --update) UPDATE="$2"; shift 2 ;;
       --json) JSON=1; shift ;;
       -h|--help) usage; exit 0 ;;
-      -*) die "neznámá volba $1 (drop --help)" ;;
-      *) [ -z "${TARGET:-}" ] || die "zadej jen jednu cestu (pro víc souborů je dej do adresáře)"; TARGET="$1"; shift ;;
+      -*) die "unknown option $1 (drop --help)" ;;
+      *) [ -z "${TARGET:-}" ] || die "give only one path (put more files into a directory)"; TARGET="$1"; shift ;;
     esac
   done
 }
@@ -96,11 +96,11 @@ for a in json.load(sys.stdin)["artifacts"]:
     print("%-11s %-8s %-6s %s  %s" % (a["id"], a["visibility"], a["kind"], a["url"], a["title"]))' ;;
 
   info)
-    [ $# -ge 2 ] || die "použití: drop info <id>"
+    [ $# -ge 2 ] || die "usage: drop info <id>"
     call "$API/artifacts/$2" ;;
 
   set)
-    [ $# -ge 2 ] || die "použití: drop set <id> [--name …] [--public|--users|--private] [--expires …]"
+    [ $# -ge 2 ] || die "usage: drop set <id> [--name …] [--public|--users|--private] [--expires …]"
     id="$2"; shift 2
     body=$(python3 - "$@" <<'EOF'
 import sys, json
@@ -112,7 +112,7 @@ while i < len(args):
     elif a == "--visibility": body["visibility"] = args[i + 1]; i += 2
     elif a == "--expires": body["expires"] = args[i + 1]; i += 2
     elif a == "--entry": body["entry"] = args[i + 1]; i += 2
-    else: sys.exit("drop: neznámá volba " + a)
+    else: sys.exit("drop: unknown option " + a)
 print(json.dumps(body))
 EOF
 )
@@ -120,18 +120,18 @@ EOF
     printf '%s' "$res" | show ;;
 
   rm)
-    [ $# -ge 2 ] || die "použití: drop rm <id>"
-    call -X DELETE "$API/artifacts/$2" >/dev/null && echo "smazáno: $2" ;;
+    [ $# -ge 2 ] || die "usage: drop rm <id>"
+    call -X DELETE "$API/artifacts/$2" >/dev/null && echo "deleted: $2" ;;
 
   *)
     TARGET=""; UPDATE=""
     parse_opts "$@"
-    [ -n "$TARGET" ] || die "chybí soubor nebo adresář (drop --help)"
-    [ -e "$TARGET" ] || die "$TARGET neexistuje"
+    [ -n "$TARGET" ] || die "the file or directory is missing (drop --help)"
+    [ -e "$TARGET" ] || die "$TARGET does not exist"
     if [ -n "$UPDATE" ]; then method=PUT; url="$API/artifacts/$UPDATE"; else method=POST; url="$API/artifacts"; fi
     q="${QUERY#&}"; [ -n "$q" ] && url="$url?$q"
     if [ -d "$TARGET" ]; then
-      # adresář jako tar.gz (obsah adresáře, ne adresář samotný; bez .git a .DS_Store)
+      # a directory as tar.gz (the content of the directory, not the directory itself; without .git and .DS_Store)
       res=$(tar -C "$TARGET" --exclude='./.git' --exclude='.DS_Store' -czf - . \
         | call -X "$method" -H 'Content-Type: application/gzip' --data-binary @- "$url")
     else

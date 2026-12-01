@@ -1,4 +1,4 @@
-// `dotnet Drop.dll healthcheck` — kontrola pro Docker HEALTHCHECK (image nemá curl).
+// `dotnet Drop.dll healthcheck`: the check for the Docker HEALTHCHECK (the image has no curl).
 if (args is ["healthcheck", ..])
 {
     var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';')[0] ?? "8080";

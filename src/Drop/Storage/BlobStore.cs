@@ -3,7 +3,7 @@ using Drop.Config;
 
 namespace Drop.Storage;
 
-/// <summary>Soubory na disku adresované obsahem: <c>blobs/ab/cd/abcd…</c> (SHA-256).</summary>
+/// <summary>Content-addressed files on disk: <c>blobs/ab/cd/abcd…</c> (SHA-256).</summary>
 public sealed class BlobStore
 {
     private readonly string _blobDir;
@@ -25,7 +25,7 @@ public sealed class BlobStore
 
     public string NewTempPath() => Path.Combine(_tmpDir, Guid.NewGuid().ToString("N"));
 
-    /// <summary>Zkopíruje proud do dočasného souboru, spočítá SHA-256 a hlídá rozpočet velikosti.</summary>
+    /// <summary>Copy a stream to a temporary file, calculate the SHA-256 and monitor the size budget.</summary>
     public async Task<TempBlob> WriteTempAsync(Stream source, UploadBudget budget, CancellationToken ct)
     {
         var path = NewTempPath();
@@ -55,7 +55,7 @@ public sealed class BlobStore
         }
     }
 
-    /// <summary>Přesune dočasný soubor mezi bloby (pokud už blob existuje, dočasný smaže).</summary>
+    /// <summary>Move a temporary file into the blob store. If the blob exists, delete the temporary file.</summary>
     public void Commit(TempBlob blob)
     {
         var target = PathFor(blob.Sha256);
@@ -93,7 +93,7 @@ public sealed class BlobStore
 
 public sealed record TempBlob(string TempPath, long Size, string Sha256);
 
-/// <summary>Zbývající povolený objem a počet souborů jedné nahrávky.</summary>
+/// <summary>The remaining permitted size and number of files of one upload.</summary>
 public sealed class UploadBudget(long bytes, int files)
 {
     public long RemainingBytes { get; private set; } = bytes;
@@ -104,7 +104,7 @@ public sealed class UploadBudget(long bytes, int files)
         RemainingBytes -= n;
         if (RemainingBytes < 0)
         {
-            throw new DropException(StatusCodes.Status413PayloadTooLarge, "Nahrávka je větší, než server dovoluje.");
+            throw new DropException(StatusCodes.Status413PayloadTooLarge, "The upload is larger than the server permits.");
         }
     }
 
@@ -112,13 +112,19 @@ public sealed class UploadBudget(long bytes, int files)
     {
         if (--RemainingFiles < 0)
         {
-            throw new DropException(StatusCodes.Status413PayloadTooLarge, "Nahrávka obsahuje příliš mnoho souborů.");
+            throw new DropException(StatusCodes.Status413PayloadTooLarge, "The upload contains too many files.");
         }
     }
 }
 
-/// <summary>Chyba, která se uživateli vrátí s daným HTTP stavem a zprávou.</summary>
-public sealed class DropException(int status, string message) : Exception(message)
+/// <summary>
+/// An error that the user gets with the given HTTP status. The message is an English template
+/// with <c>{0}</c> placeholders; the error middleware translates it to the language of the request.
+/// </summary>
+public sealed class DropException(int status, string template, params object?[] args)
+    : Exception(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, args))
 {
     public int Status { get; } = status;
+    public string Template { get; } = template;
+    public object?[] Args { get; } = args;
 }

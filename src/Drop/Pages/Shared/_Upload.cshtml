@@ -6,18 +6,18 @@
     <input type="file" multiple hidden data-pick="files">
     <input type="file" webkitdirectory hidden data-pick="folder">
 
-    <div class="dropzone" tabindex="0" role="button" aria-label="Vybrat soubory k nahrání">
+    <div class="dropzone" tabindex="0" role="button" aria-label="@T["Select files to upload"]">
         <span class="dz-ic">@Icons.Get("upload", 28)</span>
-        <p class="dz-title">@(isNew ? "Přetáhni sem soubory nebo složku" : "Přetáhni sem nový obsah")</p>
-        <p class="dz-sub">nebo klikni a vyber soubory ·
-            <button type="button" class="link" data-open="folder">vybrat celou složku</button></p>
+        <p class="dz-title">@(isNew ? T["Drag files or a folder here"] : T["Drag the new content here"])</p>
+        <p class="dz-sub">@T["or click to select files"] ·
+            <button type="button" class="link" data-open="folder">@T["select a full folder"]</button></p>
         @if (isNew)
         {
-            <p class="dz-hint">Složka s <code>index.html</code> nebo jeden HTML soubor se zobrazí jako web, cokoli jiného jako soubory ke stažení. Soubory jde vložit i přes Ctrl+V.</p>
+            <p class="dz-hint">@T["A folder with index.html, or one HTML file, shows as a site. All other uploads show as files to download. You can also paste files with Ctrl+V."]</p>
         }
         else
         {
-            <p class="dz-hint">Nahraje se jako další verze. Odkaz zůstane stejný, starý obsah se nahradí.</p>
+            <p class="dz-hint">@T["The upload becomes the next version. The link stays the same, and the new content replaces the old content."]</p>
         }
     </div>
 
@@ -28,34 +28,34 @@
                 <div class="staged-title"></div>
                 <div class="staged-sub muted"></div>
             </div>
-            <button type="button" class="link clear">Vybrat jiné</button>
+            <button type="button" class="link clear">@T["Select other files"]</button>
         </div>
-        <details class="staged-files"><summary>Seznam souborů</summary><ul></ul></details>
+        <details class="staged-files"><summary>@T["List of files"]</summary><ul></ul></details>
 
         <label class="check unpack" hidden>
             <input type="checkbox" name="unpack" value="1" checked>
-            Rozbalit archiv (obsah zipu se zobrazí jako web nebo složka souborů)
+            @T["Unpack the archive (the zip content shows as a site or as a folder of files)"]
         </label>
 
         @if (isNew)
         {
-            <label class="lbl" for="up-title">Název</label>
-            <input id="up-title" name="title" maxlength="200" placeholder="Doplní se sám (z názvu stránky nebo souboru)">
+            <label class="lbl" for="up-title">@T["Title"]</label>
+            <input id="up-title" name="title" maxlength="200" placeholder="@T["Automatic (from the page title or the file name)"]">
 
-            <span class="lbl">Kdo to uvidí</span>
+            <span class="lbl">@T["Who can see it"]</span>
             <partial name="_Visibility" model="new VisibilityPicker(Visibility.Users, false)" />
 
-            <label class="lbl" for="up-expires">Platnost</label>
+            <label class="lbl" for="up-expires">@T["Expiry"]</label>
             <select id="up-expires" name="expires">
-                <option value="">Natrvalo</option>
-                <option value="1d">1 den</option>
-                <option value="7d">7 dní</option>
-                <option value="30d">30 dní</option>
+                <option value="">@T["No expiry"]</option>
+                <option value="1d">@T["1 day"]</option>
+                <option value="7d">@T["7 days"]</option>
+                <option value="30d">@T["30 days"]</option>
             </select>
         }
 
         <div class="actions">
-            <button type="submit" class="primary big">@Icons.Get("upload") <span class="submit-label">@(isNew ? "Nahrát a získat odkaz" : "Nahrát novou verzi")</span></button>
+            <button type="submit" class="primary big">@Icons.Get("upload") <span class="submit-label">@(isNew ? T["Upload and get the link"] : T["Upload a new version"])</span></button>
         </div>
         <div class="bar" hidden><div></div></div>
         <p class="error" hidden></p>

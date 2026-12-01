@@ -38,6 +38,6 @@ public sealed class TokensModel(Store store, TokenService tokens) : PageModel
     private CurrentUser Me()
     {
         var me = CurrentUser.Require(HttpContext);
-        return me.ViaCookie ? me : throw new Storage.DropException(403, "Tokeny jde spravovat jen z webu.");
+        return me.ViaCookie ? me : throw new Storage.DropException(403, "Tokens can be managed only in the web user interface, not with an API token.");
     }
 }

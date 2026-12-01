@@ -4,10 +4,11 @@
     var me = CurrentUser.From(User);
     var csrf = Antiforgery.GetAndStoreTokens(Context).RequestToken;
     var path = Context.Request.Path.Value ?? "/";
+    var here = Context.Request.Path + Context.Request.QueryString;
     string Active(bool on) => on ? "active" : "";
 }
 <!doctype html>
-<html lang="cs">
+<html lang="@T.Lang">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,6 +16,7 @@
     <title>@(ViewData["Title"] is string t ? t + " · drop" : "drop")</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    <script type="application/json" id="drop-i18n">@Html.Raw(T.ClientJson())</script>
 </head>
 <body>
 <header class="top">
@@ -23,19 +25,23 @@
         @if (me is not null)
         {
             <nav>
-                <a href="/" class="@Active(path == "/" || path.StartsWith("/a/"))">Artefakty</a>
-                <a href="/tokens" class="@Active(path.StartsWith("/tokens"))">API tokeny</a>
+                <a href="/" class="@Active(path == "/" || path.StartsWith("/a/"))">@T["Artifacts"]</a>
+                <a href="/tokens" class="@Active(path.StartsWith("/tokens"))">@T["API tokens"]</a>
             </nav>
-            <div class="me">
-                <span class="who">@me.Name@if (me.IsAdmin) { <span class="badge">správce</span> }</span>
-                <form method="post" action="/logout" class="inline"><button class="link">Odhlásit</button></form>
-            </div>
         }
+        <div class="me">
+            @if (me is not null)
+            {
+                <span class="who">@me.Name@if (me.IsAdmin) { <span class="badge">@T["admin"]</span> }</span>
+                <form method="post" action="/logout" class="inline"><button class="link">@T["Sign out"]</button></form>
+            }
+            <partial name="_LangSwitch" model="here" />
+        </div>
     </div>
 </header>
 @if (Options.DevAuth)
 {
-    <div class="devbar">Vývojový režim: přihlášení bez ověření</div>
+    <div class="devbar">@T["Development mode: sign-in without verification"]</div>
 }
 <main>
     @RenderBody()

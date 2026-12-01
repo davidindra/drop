@@ -9,13 +9,13 @@ namespace Drop.Content;
 
 public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire);
 
-/// <summary>Zakládání artefaktů a verzí; vyhodnocení druhu (web / soubory) a vstupního souboru.</summary>
-public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options)
+/// <summary>Creates artifacts and versions. Finds the kind (site or files) and the entry file.</summary>
+public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options, Localization.Text t)
 {
     private const string SlugAlphabet = "abcdefghijkmnpqrstuvwxyz23456789";
     private const int SlugLength = 10;
 
-    /// <summary>Přečte volby z polí nahrávky / query (title, visibility, kind, entry, expires).</summary>
+    /// <summary>Read the options from the upload fields or the query (title, visibility, kind, entry, expires).</summary>
     public static ArtifactInput InputFrom(UploadSet set) => ParseInput(
         set.Field("title"), set.Field("visibility"), set.Field("kind"), set.Field("entry"), set.Field("expires") ?? set.Field("expires_in"));
 
@@ -24,13 +24,13 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         string? vis = null;
         if (visibility is not null)
         {
-            vis = Visibility.Parse(visibility) ?? throw new DropException(400, "visibility musí být private, users nebo public.");
+            vis = Visibility.Parse(visibility) ?? throw new DropException(400, "The visibility must be private, users or public.");
         }
 
         string? k = null;
         if (kind is not null && !kind.Equals("auto", StringComparison.OrdinalIgnoreCase))
         {
-            k = Kind.Parse(kind) ?? throw new DropException(400, "kind musí být site, files nebo auto.");
+            k = Kind.Parse(kind) ?? throw new DropException(400, "The kind must be site, files or auto.");
         }
 
         TimeSpan? exp = null;
@@ -43,7 +43,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
             }
             else
             {
-                exp = DropOptions.ParseDuration(expires) ?? throw new DropException(400, "expires: použij např. 24h, 7d, 2w nebo never.");
+                exp = DropOptions.ParseDuration(expires) ?? throw new DropException(400, "For expires, use a value such as 24h, 7d, 2w or never.");
             }
         }
 
@@ -85,7 +85,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         await InsertVersionAsync(c, tx, artifactId, versionId, 1, entry, upload, user, via, now);
         await tx.CommitAsync();
 
-        await store.AuditAsync(user.Id, "artifact.create", slug, $"{upload.Items.Count} souborů, {via}");
+        await store.AuditAsync(user.Id, "artifact.create", slug, $"{upload.Items.Count} files, {via}");
         return (await store.GetArtifactBySlugAsync(slug))!;
     }
 
@@ -110,7 +110,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
             """, new { id = artifact.Id, kind, locked = input.Kind is not null, title = input.Title, visibility = input.Visibility, now }, tx);
         await tx.CommitAsync();
 
-        await store.AuditAsync(user.Id, "artifact.version", artifact.Slug, $"v{number}, {upload.Items.Count} souborů, {via}");
+        await store.AuditAsync(user.Id, "artifact.version", artifact.Slug, $"v{number}, {upload.Items.Count} files, {via}");
         return (await store.GetArtifactBySlugAsync(artifact.Slug))!;
     }
 
@@ -137,8 +137,8 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
     }
 
     /// <summary>
-    /// Druh a vstupní soubor. Web: <c>index.html</c> v kořeni nebo jediný HTML soubor.
-    /// Soubory: jinak; u jediného souboru je vstupem on sám (kořen URL na něj přesměruje).
+    /// The kind and the entry file. Site: <c>index.html</c> in the root, or one HTML file only.
+    /// Files: all other uploads. If there is only one file, it is the entry (the root URL redirects to it).
     /// </summary>
     public static (string Kind, string? Entry) Detect(IReadOnlyList<string> paths, string? kind, string? entry)
     {
@@ -146,7 +146,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         {
             if (!paths.Contains(entry, StringComparer.Ordinal))
             {
-                throw new DropException(400, $"Vstupní soubor „{entry}“ v nahrávce není.");
+                throw new DropException(400, "The entry file \"{0}\" is not in the upload.", entry);
             }
 
             return (kind ?? (ContentTypes.IsHtml(entry) ? Kind.Site : Kind.Files), entry);
@@ -177,12 +177,12 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         return (Kind.Files, null);
     }
 
-    /// <summary>Název, když ho uživatel nezadal: &lt;title&gt; webu, jméno složky, nebo souboru.</summary>
-    private static string DefaultTitle(UploadSet upload, string kind, string? entry)
+    /// <summary>The title if the user gave none: the &lt;title&gt; of the site, the folder name or the file name.</summary>
+    private string DefaultTitle(UploadSet upload, string kind, string? entry)
     {
-        if (kind == Kind.Site && entry is not null && HtmlTitle(upload.Items.First(i => i.Path == entry).Blob.TempPath) is { } t)
+        if (kind == Kind.Site && entry is not null && HtmlTitle(upload.Items.First(i => i.Path == entry).Blob.TempPath) is { } htmlTitle)
         {
-            return t;
+            return htmlTitle;
         }
 
         if (upload.Items.Count == 1)
@@ -197,12 +197,13 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
 
         if (kind == Kind.Site)
         {
-            return "Web " + DateTime.UtcNow.ToString("d. M. yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            var date = DateTime.UtcNow.ToString(t.Lang == "cs" ? "d. M. yyyy" : "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            return t.Format("Site {0}", date);
         }
 
         var first = Path.GetFileName(upload.Items.OrderBy(i => i.Path, StringComparer.Ordinal).First().Path);
         var rest = upload.Items.Count - 1;
-        return $"{first} a {rest} {(rest == 1 ? "další" : rest < 5 ? "další" : "dalších")}";
+        return first + " " + t.Plural(rest, "and {0} more", "and {0} more");
     }
 
     private static string? HtmlTitle(string path)

@@ -1,10 +1,12 @@
 @page "/denied"
 @{
-    ViewData["Title"] = "Přístup odepřen";
+    ViewData["Title"] = T["Access denied"];
+    // Show only known reasons: the query parameter must not put arbitrary text into the page.
+    string[] known = ["The sign-in failed.", "You are not a member of a permitted group."];
     var reason = Request.Query["reason"].ToString();
 }
 <section class="narrow">
-    <h1>Přístup odepřen</h1>
-    <p>@(string.IsNullOrEmpty(reason) ? "K této stránce nemáš přístup." : reason)</p>
-    <p><a href="/">Zpět na úvod</a></p>
+    <h1>@T["Access denied"]</h1>
+    <p>@(known.Contains(reason) ? T[reason] : T["You do not have access to this page."])</p>
+    <p><a href="/">@T["Back to the start page"]</a></p>
 </section>

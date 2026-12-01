@@ -16,9 +16,9 @@ public static class Visibility
 
     public static string Label(string v) => v switch
     {
-        Private => "jen já",
-        Users => "přihlášení uživatelé",
-        Public => "veřejně",
+        Private => "only me",
+        Users => "signed-in users",
+        Public => "public",
         _ => v,
     };
 }
@@ -79,7 +79,7 @@ public sealed class ArtifactRow
     public long? ExpiresAt { get; set; }
     public long? DeletedAt { get; set; }
 
-    // z JOINů
+    // from the JOINs
     public string? OwnerName { get; set; }
     public int? VersionNumber { get; set; }
     public int? FileCount { get; set; }

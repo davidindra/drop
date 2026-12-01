@@ -8,13 +8,13 @@ namespace Drop.Storage;
 
 public sealed record UploadItem(string Path, TempBlob Blob);
 
-/// <summary>Obsah jedné nahrávky: soubory v dočasném úložišti a textová pole formuláře.</summary>
+/// <summary>The content of one upload: the files in temporary storage and the text fields of the form.</summary>
 public sealed class UploadSet : IDisposable
 {
     public List<UploadItem> Items { get; } = [];
     public Dictionary<string, string> Fields { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Společná kořenová složka, která se z cest odstranila (např. <c>dist</c>).</summary>
+    /// <summary>The common root folder that was removed from the paths (for example <c>dist</c>).</summary>
     public string? StrippedRoot { get; set; }
 
     public string? Field(string name) =>
@@ -32,7 +32,7 @@ public sealed class UploadSet : IDisposable
     }
 }
 
-/// <summary>Čte nahrávky z HTTP požadavku: multipart, zip, tar(.gz) nebo jeden soubor v těle.</summary>
+/// <summary>Read an upload from an HTTP request: multipart, zip, tar(.gz) or one file in the body.</summary>
 public sealed class UploadReader(BlobStore blobs, DropOptions options)
 {
     private const int MaxFieldLength = 64 * 1024;
@@ -69,7 +69,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
                 if (blob.Size == 0 && archive is null && rawFileName is null)
                 {
                     BlobStore.TryDelete(blob.TempPath);
-                    throw new DropException(400, "Prázdné tělo požadavku. Pošli multipart/form-data, zip, tar.gz nebo soubor.");
+                    throw new DropException(400, "The request body is empty. Send multipart/form-data, a zip, a tar.gz or a file.");
                 }
 
                 if (archive is not null)
@@ -79,7 +79,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
                 else
                 {
                     var name = rawFileName ?? set.Field("filename")
-                        ?? throw new DropException(400, "U jednoho souboru v těle je potřeba jméno: /api/v1/put/{jméno} nebo ?filename=.");
+                        ?? throw new DropException(400, "A file in the request body must have a name: use /api/v1/put/{{name}} or ?filename=.");
                     raw.Add((name, blob));
                 }
             }
@@ -107,14 +107,14 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
 
             if (set.Items.Count == 0)
             {
-                throw new DropException(400, "Nahrávka neobsahuje žádné soubory.");
+                throw new DropException(400, "The upload contains no files.");
             }
 
             PathRules.StripCommonRoot(set);
             var dup = set.Items.GroupBy(i => i.Path, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
             if (dup is not null)
             {
-                throw new DropException(400, $"Soubor „{dup.Key}“ je v nahrávce vícekrát.");
+                throw new DropException(400, "The file \"{0}\" occurs more than one time in the upload.", dup.Key);
             }
 
             return set;
@@ -163,7 +163,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
                 var n = await sr.ReadBlockAsync(buf, ct);
                 if (n > MaxFieldLength)
                 {
-                    throw new DropException(400, $"Pole „{key}“ je příliš dlouhé.");
+                    throw new DropException(400, "The field \"{0}\" is too long.", key);
                 }
 
                 set.Fields[key] = new string(buf, 0, n);
@@ -186,7 +186,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
         }
         catch (InvalidDataException e)
         {
-            throw new DropException(400, "Archiv nejde přečíst: " + e.Message);
+            throw new DropException(400, "The archive cannot be read: {0}", e.Message);
         }
         finally
         {
@@ -202,7 +202,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
         {
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
             {
-                continue; // adresář
+                continue; // a directory
             }
 
             var unixType = (entry.ExternalAttributes >> 16) & 0xF000;
@@ -228,7 +228,7 @@ public sealed class UploadReader(BlobStore blobs, DropOptions options)
                 if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile)
                     || entry.DataStream is null)
                 {
-                    continue; // adresáře, odkazy, zařízení…
+                    continue; // directories, links, devices…
                 }
 
                 var data = entry.DataStream;
@@ -276,8 +276,8 @@ public static class PathRules
     private static readonly HashSet<string> JunkNames = new(StringComparer.OrdinalIgnoreCase) { ".DS_Store", "Thumbs.db", "desktop.ini" };
 
     /// <summary>
-    /// Normalizuje relativní cestu z nahrávky. Vrací <c>null</c> pro „smetí“ (.DS_Store, __MACOSX),
-    /// vyhodí výjimku pro nebezpečné cesty (<c>..</c>, řídicí znaky, rezervované <c>__drop</c>).
+    /// Normalize a relative path from an upload. Return <c>null</c> for unwanted files (.DS_Store, __MACOSX).
+    /// Throw an exception for a dangerous path (<c>..</c>, control characters, the reserved <c>__drop</c>).
     /// </summary>
     public static string? Sanitize(string raw)
     {
@@ -291,12 +291,12 @@ public static class PathRules
         {
             if (s == "..")
             {
-                throw new DropException(400, $"Nepovolená cesta „{raw}“ (obsahuje ..).");
+                throw new DropException(400, "The path \"{0}\" is not permitted (it contains ..).", raw);
             }
 
             if (s.Any(char.IsControl) || s.Length > 255)
             {
-                throw new DropException(400, $"Nepovolená cesta „{raw}“.");
+                throw new DropException(400, "The path \"{0}\" is not permitted.", raw);
             }
         }
 
@@ -308,19 +308,19 @@ public static class PathRules
 
         if (clean[0].Equals("__drop", StringComparison.OrdinalIgnoreCase))
         {
-            throw new DropException(400, "Cesta __drop je rezervovaná.");
+            throw new DropException(400, "The path __drop is reserved.");
         }
 
         var result = string.Join('/', clean);
         if (result.Length > 1024)
         {
-            throw new DropException(400, "Příliš dlouhá cesta souboru.");
+            throw new DropException(400, "The file path is too long.");
         }
 
         return result;
     }
 
-    /// <summary>Když jsou všechny soubory v jedné společné složce (dist/…), složku z cest odstraní.</summary>
+    /// <summary>If all files are in one common folder (dist/…), remove the folder from the paths.</summary>
     public static void StripCommonRoot(UploadSet set)
     {
         if (set.Items.Count == 0 || set.Items.Any(i => !i.Path.Contains('/')))
@@ -340,7 +340,7 @@ public static class PathRules
         }
 
         set.StrippedRoot = first;
-        StripCommonRoot(set); // dist/build/… → i další úroveň
+        StripCommonRoot(set); // dist/build/… → also the next level
         set.StrippedRoot = first;
     }
 }

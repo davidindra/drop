@@ -2,15 +2,15 @@
 @model Drop.Pages.IndexModel
 @inject ContentUrls Urls
 @{
-    ViewData["Title"] = Model.Me is null ? null : "Moje artefakty";
+    ViewData["Title"] = Model.Me is null ? null : T["My artifacts"];
 }
 @if (Model.Me is null)
 {
     <section class="hero">
         <div class="hero-ic">@Icons.Get("upload", 40)</div>
-        <h1>Sdílení souborů a webů</h1>
-        <p>Nahraj soubor, složku nebo celý HTML web a dostaneš odkaz. Ve výchozím stavu ho uvidí jen přihlášení uživatelé, jde ho ale i zveřejnit.</p>
-        <a class="button primary big" href="/login">Přihlásit se</a>
+        <h1>@T["Share files and sites"]</h1>
+        <p>@T["Upload a file, a folder or a full HTML site and get a link. By default, only signed-in users can see it, but you can also make it public."]</p>
+        <a class="button primary big" href="/login">@T["Sign in"]</a>
     </section>
 }
 else
@@ -18,19 +18,19 @@ else
     <partial name="_Upload" model="@UploadWidget.New" />
 
     <div class="list-head">
-        <h2>@(Model.All ? "Všechny artefakty" : "Moje artefakty")</h2>
+        <h2>@(Model.All ? T["All artifacts"] : T["My artifacts"])</h2>
         <div class="search">
             @if (Model.Me.IsAdmin)
             {
                 var q = string.IsNullOrEmpty(Model.Q) ? "" : "q=" + Uri.EscapeDataString(Model.Q);
-                <nav class="seg" aria-label="Čí artefakty">
-                    <a href="/@(q.Length > 0 ? "?" + q : "")" class="@(Model.All ? "" : "on")" aria-current="@(Model.All ? null : "page")">Moje</a>
-                    <a href="/?all=true@(q.Length > 0 ? "&" + q : "")" class="@(Model.All ? "on" : "")" aria-current="@(Model.All ? "page" : null)">Všech uživatelů</a>
+                <nav class="seg" aria-label="@T["Whose artifacts"]">
+                    <a href="/@(q.Length > 0 ? "?" + q : "")" class="@(Model.All ? "" : "on")" aria-current="@(Model.All ? null : "page")">@T["Mine"]</a>
+                    <a href="/?all=true@(q.Length > 0 ? "&" + q : "")" class="@(Model.All ? "on" : "")" aria-current="@(Model.All ? "page" : null)">@T["All users"]</a>
                 </nav>
             }
             <form method="get">
                 @if (Model.All) { <input type="hidden" name="all" value="true"> }
-                <input type="search" name="q" value="@Model.Q" placeholder="Hledat podle názvu…" aria-label="Hledat">
+                <input type="search" name="q" value="@Model.Q" placeholder="@T["Search by title…"]" aria-label="@T["Search"]">
             </form>
         </div>
     </div>
@@ -39,11 +39,11 @@ else
         <div class="empty">
             @if (string.IsNullOrEmpty(Model.Q))
             {
-                <p>Zatím tu nic není. Nahraj první soubor nahoře.</p>
+                <p>@T["There is nothing here yet. Upload the first file above."]</p>
             }
             else
             {
-                <p>Nic neodpovídá „@Model.Q“.</p>
+                <p>@T.Format("Nothing matches \"{0}\".", Model.Q)</p>
             }
         </div>
     }
@@ -60,20 +60,20 @@ else
                         <span class="item-text">
                             <span class="item-title">@a.Title</span>
                             <span class="item-meta">
-                                @(a.Kind == Kind.Site ? "Web" : a.FileCount == 1 ? "Soubor" : $"{a.FileCount} souborů") · @Format.Size(a.TotalSize ?? 0)
+                                @(a.Kind == Kind.Site ? T["Site"] : a.FileCount == 1 ? T["File"] : T.Plural(a.FileCount ?? 0, "{0} file", "{0} files")) · @T.Size(a.TotalSize ?? 0)
                                 · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
                                 @if (Model.All) { <text> · @a.OwnerName</text> }
-                                @if (expired) { <text> · <strong>vypršel</strong></text> }
-                                else if (a.ExpiresAt is { } ex) { <text> · vyprší <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text> }
+                                @if (expired) { <text> · <strong>@T["expired"]</strong></text> }
+                                else if (a.ExpiresAt is { } ex) { <text> · @T["expires"] <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text> }
                             </span>
                         </span>
                     </a>
-                    <span class="pill pill-@a.Visibility" title="Kdo to uvidí">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @Visibility.Label(a.Visibility)</span>
+                    <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>
                     @if (!expired)
                     {
                         <span class="item-actions">
-                            <button type="button" class="icon-btn" data-copy-text="@url" title="Kopírovat odkaz">@Icons.Get("copy")</button>
-                            <a class="icon-btn" href="@url" target="_blank" rel="noopener" title="Otevřít">@Icons.Get("open")</a>
+                            <button type="button" class="icon-btn" data-copy-text="@url" title="@T["Copy the link"]">@Icons.Get("copy")</button>
+                            <a class="icon-btn" href="@url" target="_blank" rel="noopener" title="@T["Open"]">@Icons.Get("open")</a>
                         </span>
                     }
                 </li>

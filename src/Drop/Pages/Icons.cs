@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Html;
 
 namespace Drop.Pages;
 
-/// <summary>Několik inline SVG ikon (stroke, barva z currentColor).</summary>
+/// <summary>Some inline SVG icons (stroke only, the color comes from currentColor).</summary>
 public static class Icons
 {
     private static readonly Dictionary<string, string> Paths = new()

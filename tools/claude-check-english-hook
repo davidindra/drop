@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Claude Code PostToolUse hook for Write|Edit: check the changed file for Czech text.
+# Exit status 2 sends the error back to Claude, which then must correct the file.
+set -uo pipefail
+file=$(python3 -c 'import sys, json
+d = json.load(sys.stdin)
+print((d.get("tool_input") or {}).get("file_path") or (d.get("tool_response") or {}).get("filePath") or "")')
+[ -n "$file" ] || exit 0
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "$(realpath -m "$file")" in
+  "$repo"/*) ;;
+  *) exit 0 ;;
+esac
+"$repo/tools/check-english" "$file" || exit 2

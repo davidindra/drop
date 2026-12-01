@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Drop.Data;
 
-/// <summary>Připojení k SQLite a jednoduché verzované migrace z vložených .sql souborů.</summary>
+/// <summary>The SQLite connection and simple versioned migrations from embedded .sql files.</summary>
 public sealed class Db
 {
     private readonly string _connectionString;
@@ -61,7 +61,7 @@ public sealed class Db
             c.Execute("INSERT INTO schema_migrations (version, applied_at) VALUES (@version, @now)",
                 new { version, now = Clock.Now() }, tx);
             tx.Commit();
-            logger.LogInformation("Aplikována migrace {Version}", version);
+            logger.LogInformation("Applied the migration {Version}", version);
         }
     }
 }

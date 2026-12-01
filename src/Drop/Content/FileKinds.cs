@@ -1,6 +1,6 @@
 namespace Drop.Content;
 
-/// <summary>Jak soubor zobrazit v prohlížeči /v/ u artefaktu typu „soubory“.</summary>
+/// <summary>How the viewer /v/ shows a file of a "files" artifact.</summary>
 public enum FileCategory { Image, Video, Audio, Pdf, Text, Other }
 
 public static class FileKinds
@@ -38,8 +38,8 @@ public static class FileKinds
     }
 
     /// <summary>
-    /// Typy, které jde z originu aplikace poslat inline: prohlížeč je jen zobrazí/přehraje.
-    /// (SVG přes &lt;img&gt; skripty nespouští, při přímém otevření je zastaví CSP sandbox.)
+    /// The types that the application origin can send inline: the browser only shows or plays them.
+    /// (An SVG in an &lt;img&gt; does not run scripts. If a user opens it directly, the CSP sandbox stops them.)
     /// </summary>
     public static bool IsPassive(FileCategory c) => c is FileCategory.Image or FileCategory.Video or FileCategory.Audio;
 }

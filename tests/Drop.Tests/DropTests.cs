@@ -12,7 +12,7 @@ public sealed class DropTests
 {
     private static readonly (string, string)[] Site =
     [
-        ("dist/index.html", "<!doctype html><title>Můj &amp; web</title><link rel=stylesheet href=style.css><h1>Ahoj</h1>"),
+        ("dist/index.html", "<!doctype html><title>Zürich &amp; web</title><link rel=stylesheet href=style.css><h1>Hello</h1>"),
         ("dist/style.css", "h1{color:red}"),
         ("dist/img/dot.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
     ];
@@ -39,22 +39,22 @@ public sealed class DropTests
         var slug = created.GetProperty("id").GetString()!;
         Assert.Equal("site", created.GetProperty("kind").GetString());
         Assert.Equal("users", created.GetProperty("visibility").GetString());
-        Assert.Equal("Můj & web", created.GetProperty("title").GetString());
+        Assert.Equal("Zürich & web", created.GetProperty("title").GetString());
         Assert.Equal($"https://{slug}.content.test/", created.GetProperty("contentUrl").GetString());
 
-        // Anonym → přesměrování na grant v aplikaci.
+        // Anonymous: redirect to the grant in the application.
         var anon = await c.GetAsync($"https://{slug}.content.test/style.css");
         Assert.Equal(HttpStatusCode.Redirect, anon.StatusCode);
         Assert.Equal($"{TestApp.AppUrl}/auth/grant?slug={slug}&r=%2Fstyle.css", anon.Headers.Location!.ToString());
 
-        // API token jde použít i přímo na obsah.
+        // An API token also works directly on the content.
         var css = await c.SendAsync(TestApp.Request(HttpMethod.Get, $"https://{slug}.content.test/style.css", token));
         Assert.Equal(HttpStatusCode.OK, css.StatusCode);
         Assert.Equal("text/css; charset=utf-8", css.Content.Headers.ContentType!.ToString());
         Assert.Equal("nosniff", css.Headers.GetValues("X-Content-Type-Options").Single());
-        Assert.DoesNotContain("sandbox", css.Headers.GetValues("Content-Security-Policy").Single()); // jen frame-ancestors
+        Assert.DoesNotContain("sandbox", css.Headers.GetValues("Content-Security-Policy").Single()); // only frame-ancestors
 
-        // Prohlížeč: přihlášení → grant → cookie na subdoméně → obsah.
+        // Browser: sign-in, then grant, then cookie on the subdomain, then content.
         var bob = app.Client();
         await TestApp.LoginAsync(bob, "bob");
         var grant = await bob.GetAsync($"/auth/grant?slug={slug}&r=%2F");
@@ -70,10 +70,10 @@ public sealed class DropTests
 
         var page = await bob.GetAsync($"https://{slug}.content.test/");
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.Contains("<h1>Ahoj</h1>", await page.Content.ReadAsStringAsync());
+        Assert.Contains("<h1>Hello</h1>", await page.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync($"https://{slug}.content.test/img/dot.svg")).StatusCode);
 
-        // Podvržený grant pro jiný artefakt neprojde.
+        // A forged grant for a different artifact fails.
         var forged = await bob.GetAsync($"https://abcdefghij.content.test/__drop/auth?t=x&r=/");
         Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
     }
@@ -90,7 +90,7 @@ public sealed class DropTests
         Assert.Equal($"{TestApp.AppUrl}/v/{slug}", a.GetProperty("url").GetString());
         var content = a.GetProperty("contentUrl").GetString()!;
 
-        // prohlížeč s iframem, veřejný jde i bez přihlášení
+        // the viewer with the iframe; a public artifact opens without a sign-in
         var view = await c.GetAsync($"/v/{slug}");
         Assert.Equal(HttpStatusCode.OK, view.StatusCode);
         var html = await view.Content.ReadAsStringAsync();
@@ -98,7 +98,7 @@ public sealed class DropTests
         Assert.DoesNotContain("allow-top-navigation", html);
         Assert.Contains("frame-src 'self' https://*.content.test", view.Headers.GetValues("Content-Security-Policy").Single());
 
-        // přímé otevření obsahu v prohlížeči → prohlížeč, i s cestou uvnitř artefaktu
+        // a direct navigation to the content goes to the viewer, also with a path in the artifact
         HttpRequestMessage Nav(string url, string dest)
         {
             var r = new HttpRequestMessage(HttpMethod.Get, url);
@@ -115,22 +115,22 @@ public sealed class DropTests
         var deepView = await (await c.GetAsync(deep.Headers.Location)).Content.ReadAsStringAsync();
         Assert.Contains($"src=\"{content}img/dot.svg?x=1\"", deepView);
 
-        // v iframu, podzdroje a curl beze změny
+        // no change in the iframe, for subresources and for curl
         var inFrame = await c.SendAsync(Nav(content, "iframe"));
         Assert.Equal(HttpStatusCode.OK, inFrame.StatusCode);
         Assert.Equal($"frame-ancestors {TestApp.AppUrl}", inFrame.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Nav(content + "style.css", "style"))).StatusCode);
 
-        // stažení: bez přesměrování, jako příloha
+        // download: no redirect, an attachment
         var dl = await c.SendAsync(Nav(content + "style.css?download=1", "document"));
         Assert.Equal(HttpStatusCode.OK, dl.StatusCode);
         Assert.Equal("attachment", dl.Content.Headers.ContentDisposition!.DispositionType);
 
-        // sandbox jen u aktivního obsahu: web ano, CSS/obrázek ne
+        // the sandbox only for active content: yes for the site, no for CSS or an image
         Assert.Contains("sandbox=\"allow-scripts", html);
         Assert.DoesNotContain("sandbox=", await (await c.GetAsync($"/v/{slug}?p=%2Fstyle.css")).Content.ReadAsStringAsync());
 
-        // vnitřní cesta nesmí utéct z artefaktu
+        // the inner path must not leave the artifact
         var evil = await (await c.GetAsync($"/v/{slug}?p=%2F%2Fevil.example")).Content.ReadAsStringAsync();
         Assert.Contains($"src=\"{content}\"", evil);
     }
@@ -142,8 +142,8 @@ public sealed class DropTests
         var (_, t) = await app.UserWithTokenAsync("alice");
         var c = app.Client();
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&title=Mix", t,
-            TestApp.Multipart(("foto1.png", "png1"), ("foto2.jpg", "jpg2"), ("poznamky.txt", "<b>ahoj</b>"), ("song.mp3", "mp3"),
-                ("zprava.pdf", "%PDF"), ("data.bin", "bin"), ("strana.html", "<script>alert(1)</script>")))), HttpStatusCode.Created);
+            TestApp.Multipart(("photo1.png", "png1"), ("photo2.jpg", "jpg2"), ("notes.txt", "<b>hello</b>"), ("song.mp3", "mp3"),
+                ("report.pdf", "%PDF"), ("data.bin", "bin"), ("page.html", "<script>alert(1)</script>")))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
         Assert.Equal("files", a.GetProperty("kind").GetString());
 
@@ -151,33 +151,33 @@ public sealed class DropTests
         Assert.DoesNotContain("<iframe", html);
         Assert.Contains("class=\"gallery\"", html);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "data-lightbox").Count);
-        Assert.Contains("&lt;b&gt;ahoj&lt;/b&gt;", html);          // text escapovaný
+        Assert.Contains("&lt;b&gt;hello&lt;/b&gt;", html);          // the text is escaped
         Assert.Contains("<audio", html);
-        Assert.Contains($"/v/{slug}?p=%2Fzprava.pdf", html);       // PDF → samostatně v prohlížeči
+        Assert.Contains($"/v/{slug}?p=%2Freport.pdf", html);       // a PDF opens alone in the viewer
         Assert.Contains($"/v/{slug}/zip", html);
 
-        // obrázek inline se sandboxem, HTML/bin jen jako příloha
-        var img = await c.GetAsync($"/v/{slug}/f/foto1.png");
+        // an image goes inline with the sandbox; HTML and binary files only as an attachment
+        var img = await c.GetAsync($"/v/{slug}/f/photo1.png");
         Assert.Equal(HttpStatusCode.OK, img.StatusCode);
         Assert.Null(img.Content.Headers.ContentDisposition);
         Assert.Contains("sandbox", img.Headers.GetValues("Content-Security-Policy").Single());
-        var page = await c.GetAsync($"/v/{slug}/f/strana.html");
+        var page = await c.GetAsync($"/v/{slug}/f/page.html");
         Assert.Equal("attachment", page.Content.Headers.ContentDisposition!.DispositionType);
         Assert.Contains("sandbox", page.Headers.GetValues("Content-Security-Policy").Single());
-        Assert.Equal("attachment", (await c.GetAsync($"/v/{slug}/f/foto1.png?download=true")).Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal("attachment", (await c.GetAsync($"/v/{slug}/f/photo1.png?download=true")).Content.Headers.ContentDisposition!.DispositionType);
 
-        // zip se všemi soubory
+        // a zip with all files
         var zipRes = await c.GetAsync($"/v/{slug}/zip");
         Assert.Equal("application/zip", zipRes.Content.Headers.ContentType!.MediaType);
         using var zip = new ZipArchive(await zipRes.Content.ReadAsStreamAsync());
         Assert.Equal(7, zip.Entries.Count);
 
-        // soukromý: bez přihlášení nic
+        // private: nothing without a sign-in
         var p = TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", t, JsonContent.Create(new { visibility = "private" }));
         await TestApp.JsonAsync(await c.SendAsync(p), HttpStatusCode.OK);
-        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v/{slug}/f/foto1.png")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v/{slug}/f/photo1.png")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v/{slug}/zip")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/v/{slug}/f/foto1.png", t))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/v/{slug}/f/photo1.png", t))).StatusCode);
     }
 
     [Fact]
@@ -208,16 +208,16 @@ public sealed class DropTests
         var c = app.Client();
 
         var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=private", alice,
-            TestApp.Multipart(("tajne.txt", "psst")))), HttpStatusCode.Created);
+            TestApp.Multipart(("secret.txt", "psst")))), HttpStatusCode.Created);
         var slug = a.GetProperty("id").GetString()!;
-        var file = $"https://{slug}.content.test/tajne.txt";
+        var file = $"https://{slug}.content.test/secret.txt";
 
         Assert.Equal(HttpStatusCode.Forbidden, (await c.SendAsync(TestApp.Request(HttpMethod.Get, file, bob))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(TestApp.Request(HttpMethod.Get, file, alice))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(TestApp.Request(HttpMethod.Get, file, admin))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}", bob))).StatusCode);
 
-        // bob nesmí měnit cizí artefakt
+        // bob must not change the artifact of a different user
         var patchBob = TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", bob, JsonContent.Create(new { visibility = "public" }));
         Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(patchBob)).StatusCode);
 
@@ -232,7 +232,7 @@ public sealed class DropTests
         Assert.Equal(HttpStatusCode.OK, pub.StatusCode);
         Assert.Equal("psst", await pub.Content.ReadAsStringAsync());
 
-        // smazání
+        // delete
         Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(TestApp.Request(HttpMethod.Delete, $"/api/v1/artifacts/{slug}", alice))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(file)).StatusCode);
     }
@@ -269,13 +269,13 @@ public sealed class DropTests
         var c = app.Client();
         var body = new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.4 0123456789"));
         body.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, "/api/v1/put/zprava%20Q4.pdf?visibility=public", t, body)), HttpStatusCode.Created);
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, "/api/v1/put/report%20Q4.pdf?visibility=public", t, body)), HttpStatusCode.Created);
         Assert.Equal("files", a.GetProperty("kind").GetString());
-        Assert.Equal("zprava Q4.pdf", a.GetProperty("title").GetString());
+        Assert.Equal("report Q4.pdf", a.GetProperty("title").GetString());
         var fileUrl = a.GetProperty("fileUrl").GetString()!;
-        Assert.EndsWith("/zprava%20Q4.pdf", fileUrl);
+        Assert.EndsWith("/report%20Q4.pdf", fileUrl);
 
-        // PDF v prohlížeči bez sandboxu (Chrome by ho v sandboxovaném iframu zablokoval)
+        // a PDF in the viewer has no sandbox (Chrome blocks it in a sandboxed iframe)
         var pdfView = await (await c.GetAsync(a.GetProperty("url").GetString())).Content.ReadAsStringAsync();
         Assert.Contains("<iframe", pdfView);
         Assert.DoesNotContain("sandbox=", pdfView);
@@ -311,7 +311,7 @@ public sealed class DropTests
         var url = a.GetProperty("contentUrl").GetString()!;
         Assert.Equal("<p>zip</p>", await (await c.GetAsync(url)).Content.ReadAsStringAsync());
 
-        // /a → /a/ když existuje a/index.html? tady ne, ale b.txt ano
+        // a/b.txt exists (a/index.html does not)
         Assert.Equal("b", await (await c.GetAsync(url + "a/b.txt")).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(url + "nic.txt")).StatusCode);
 
@@ -329,11 +329,11 @@ public sealed class DropTests
         await using var app = await TestApp.StartAsync();
         var (_, t) = await app.UserWithTokenAsync("alice");
         var c = app.Client();
-        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&title=Fotky", t,
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&title=Photos", t,
             TestApp.Multipart(("a.txt", "a"), ("<b>.txt", "b")))), HttpStatusCode.Created);
         Assert.Equal("files", a.GetProperty("kind").GetString());
         var html = await (await c.GetAsync(a.GetProperty("contentUrl").GetString())).Content.ReadAsStringAsync();
-        Assert.Contains("Fotky", html);
+        Assert.Contains("Photos", html);
         Assert.Contains("&lt;b&gt;.txt", html);
         Assert.DoesNotContain("<b>.txt", html);
     }
@@ -370,25 +370,25 @@ public sealed class DropTests
         Assert.Contains("sandbox allow-scripts", page.Headers.GetValues("Content-Security-Policy").Single());
         var css = await bob.GetAsync($"/c/{slug}/style.css");
         Assert.Equal(HttpStatusCode.OK, css.StatusCode);
-        Assert.DoesNotContain("sandbox", css.Headers.GetValues("Content-Security-Policy").Single()); // jen frame-ancestors
+        Assert.DoesNotContain("sandbox", css.Headers.GetValues("Content-Security-Policy").Single()); // only frame-ancestors
         var svg = await bob.GetAsync($"/c/{slug}/img/dot.svg");
         Assert.Contains("sandbox allow-scripts", svg.Headers.GetValues("Content-Security-Policy").Single());
 
-        // aplikace dál funguje vedle
+        // the application continues to work next to the content
         Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync("/")).StatusCode);
 
-        // přístup přes jiné jméno serveru: odkazy i přesměrování zůstanou na tomtéž hostu
-        var other = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"https://jiny-stroj:8443/api/v1/artifacts/{slug}", t)), HttpStatusCode.OK);
-        Assert.Equal($"https://jiny-stroj:8443/c/{slug}/", other.GetProperty("artifact").GetProperty("contentUrl").GetString());
-        Assert.Equal($"https://jiny-stroj:8443/a/{slug}", other.GetProperty("artifact").GetProperty("manageUrl").GetString());
-        var anonOther = await c.GetAsync($"https://jiny-stroj:8443/c/{slug}/");
-        Assert.StartsWith("https://jiny-stroj:8443/auth/grant?", anonOther.Headers.Location!.OriginalString);
+        // access with a different server name: the links and redirects stay on that host
+        var other = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"https://other-machine:8443/api/v1/artifacts/{slug}", t)), HttpStatusCode.OK);
+        Assert.Equal($"https://other-machine:8443/c/{slug}/", other.GetProperty("artifact").GetProperty("contentUrl").GetString());
+        Assert.Equal($"https://other-machine:8443/a/{slug}", other.GetProperty("artifact").GetProperty("manageUrl").GetString());
+        var anonOther = await c.GetAsync($"https://other-machine:8443/c/{slug}/");
+        Assert.StartsWith("https://other-machine:8443/auth/grant?", anonOther.Headers.Location!.OriginalString);
     }
 
     [Fact]
     public async Task Path_mode_over_plain_http_on_other_host()
     {
-        // APP_URL=http://localhost, uživatel ale přijde přes jméno stroje bez HTTPS
+        // APP_URL=http://localhost, but the user comes with the machine name and without HTTPS
         await using var app = await TestApp.StartAsync(subdomain: false, new() { ["DROP_APP_URL"] = "http://localhost:5000" });
         var (_, t) = await app.UserWithTokenAsync("alice");
         var c = app.Client();
@@ -415,7 +415,7 @@ public sealed class DropTests
         var c = app.Client();
         await TestApp.LoginAsync(c, "carol");
 
-        // bez CSRF hlavičky
+        // without the CSRF header
         var noCsrf = await c.PostAsync("/api/v1/artifacts", TestApp.Multipart(("a.txt", "a")));
         Assert.Equal(HttpStatusCode.BadRequest, noCsrf.StatusCode);
 
@@ -431,11 +431,11 @@ public sealed class DropTests
         Assert.StartsWith("drop_", plain);
         await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, "/api/v1/me", plain)), HttpStatusCode.OK);
 
-        // tokenem si další token nevyrobí
+        // a token cannot create a different token
         var viaToken = TestApp.Request(HttpMethod.Post, "/api/v1/tokens", t, JsonContent.Create(new { name = "x" }));
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Client().SendAsync(viaToken)).StatusCode);
 
-        // zneplatnění
+        // revoke
         var del = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/tokens/{created.GetProperty("id").GetString()}");
         del.Headers.Add("X-Drop-CSRF", csrf);
         Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(del)).StatusCode);
@@ -470,12 +470,12 @@ public sealed class DropTests
     {
         await using var app = await TestApp.StartAsync();
         var c = app.Client();
-        Assert.Contains("Přihlásit se", await c.GetStringAsync("/"));
+        Assert.Contains("Sign in", await c.GetStringAsync("/"));
         await TestApp.LoginAsync(c, "dana", admin: true);
         var home = await c.GetStringAsync("/");
-        Assert.Contains("Moje artefakty", home);
-        Assert.Contains("správce", home);
-        Assert.Contains("API tokeny", await c.GetStringAsync("/tokens"));
+        Assert.Contains("My artifacts", home);
+        Assert.Contains(">admin<", home);
+        Assert.Contains("API tokens", await c.GetStringAsync("/tokens"));
 
         var csrf = await TestApp.CsrfAsync(c);
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/artifacts") { Content = TestApp.Multipart(Site) };
@@ -483,17 +483,71 @@ public sealed class DropTests
         var slug = (await TestApp.JsonAsync(await c.SendAsync(req), HttpStatusCode.Created)).GetProperty("id").GetString();
         var detail = await c.GetStringAsync($"/a/{slug}");
         Assert.Contains("img/dot.svg", detail);
-        Assert.Contains("Nahrát novou verzi", detail);
+        Assert.Contains("Upload a new version", detail);
         Assert.Contains("<iframe", detail);
-        Assert.DoesNotContain("<details class=\"card\" open", detail); // web: soubory sbalené
+        Assert.DoesNotContain("<details class=\"card\" open", detail); // site: the file list is collapsed
 
-        // soubory (ne web): bez náhledu, seznam rozbalený
+        // files (not a site): no preview, the file list is expanded
         var req2 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/artifacts") { Content = TestApp.Multipart(("a.txt", "a"), ("b.txt", "b")) };
         req2.Headers.Add("X-Drop-CSRF", csrf);
         var filesSlug = (await TestApp.JsonAsync(await c.SendAsync(req2), HttpStatusCode.Created)).GetProperty("id").GetString();
         var filesDetail = await c.GetStringAsync($"/a/{filesSlug}");
         Assert.DoesNotContain("<iframe", filesDetail);
         Assert.Contains("<details class=\"card\" open", filesDetail);
+    }
+
+    [Fact]
+    public async Task Czech_user_interface_from_accept_language_and_cookie()
+    {
+        await using var app = await TestApp.StartAsync();
+        var cs = Localization.LoadCs();
+        var c = app.Client();
+
+        var req = new HttpRequestMessage(HttpMethod.Get, "/");
+        req.Headers.AcceptLanguage.ParseAdd("cs-CZ,cs;q=0.9,en;q=0.8");
+        var html = await (await c.SendAsync(req)).Content.ReadAsStringAsync();
+        Assert.Contains("lang=\"cs\"", html);
+        Assert.Contains(cs.Strings["Share files and sites"], html);
+
+        // the language switch keeps the language in a cookie, also against Accept-Language
+        var sw = await c.GetAsync("/lang/en?r=%2Ftokens");
+        Assert.Equal("/tokens", sw.Headers.Location!.OriginalString);
+        var again = new HttpRequestMessage(HttpMethod.Get, "/");
+        again.Headers.AcceptLanguage.ParseAdd("cs");
+        Assert.Contains("Share files and sites", await (await c.SendAsync(again)).Content.ReadAsStringAsync());
+        Assert.Equal("/", (await c.GetAsync("/lang/cs?r=%2F%2Fevil.example")).Headers.Location!.OriginalString);
+
+        // an API error in Czech
+        var (_, token) = await app.UserWithTokenAsync("alice");
+        var bad = TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=nobody", token, TestApp.Multipart(("a.txt", "a")));
+        bad.Headers.AcceptLanguage.ParseAdd("cs");
+        var err = await TestApp.JsonAsync(await app.Client().SendAsync(bad), HttpStatusCode.BadRequest);
+        Assert.Equal(cs.Strings["The visibility must be private, users or public."], err.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void Czech_translations_are_used_and_consistent()
+    {
+        var cs = Localization.LoadCs();
+        var src = Path.Combine(Localization.RepoRoot(), "src", "Drop");
+        var code = string.Concat(Directory.EnumerateFiles(src, "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".cs") || f.EndsWith(".cshtml") || f.EndsWith(".js")) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Select(File.ReadAllText));
+
+        static string Literal(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        static IEnumerable<string> Holes(string s) => System.Text.RegularExpressions.Regex.Matches(s, @"(?<!\{)\{\d\}").Select(m => m.Value).Order();
+
+        foreach (var (en, translated) in cs.Strings)
+        {
+            Assert.True(code.Contains(en) || code.Contains(Literal(en)), $"cs.json: the key is not used in the code: {en}");
+            Assert.Equal(Holes(en), Holes(translated));
+        }
+
+        foreach (var (en, forms) in cs.Plurals)
+        {
+            Assert.True(code.Contains(Literal(en)) || code.Contains(en), $"cs.json: the plural key is not used in the code: {en}");
+            Assert.Equal(3, forms.Length);
+        }
     }
 
     [Theory]
@@ -536,4 +590,26 @@ public sealed class DropTests
         body.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
         return body;
     }
+}
+
+/// <summary>Reads the Czech translation file of the application.</summary>
+internal static class Localization
+{
+    public sealed record Catalog(Dictionary<string, string> Strings, Dictionary<string, string[]> Plurals);
+
+    public static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Drop.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new InvalidOperationException("The repository root was not found.");
+    }
+
+    public static Catalog LoadCs() =>
+        System.Text.Json.JsonSerializer.Deserialize<Catalog>(
+            File.ReadAllText(Path.Combine(RepoRoot(), "src", "Drop", "Localization", "cs.json")),
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 }

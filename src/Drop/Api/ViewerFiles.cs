@@ -8,10 +8,10 @@ using Microsoft.Net.Http.Headers;
 namespace Drop.Api;
 
 /// <summary>
-/// Soubory artefaktu servírované z originu aplikace pro prohlížeč /v/ (galerie, přehrávače,
-/// stahování). Inline jen pasivní typy (obrázky, video, zvuk), ostatní jako příloha; vždy s CSP
-/// sandbox, takže se tu žádný skript nespustí. Výhoda: platí přihlášení aplikace, nezávisí na
-/// cookie obsahové domény.
+/// Serves the artifact files from the application origin for the viewer /v/ (gallery, players,
+/// downloads). Only passive types (images, video, audio) go inline; all other types go as an
+/// attachment. The CSP sandbox is always set, thus no script can run here. The advantage: the
+/// application sign-in applies, and the content domain cookie is not necessary.
 /// </summary>
 public static class ViewerFiles
 {
@@ -65,7 +65,7 @@ public static class ViewerFiles
         {
             foreach (var f in await store.ListFilesAsync(a.CurrentVersionId!))
             {
-                // média a archivy se už nekomprimují
+                // do not compress media and archives again
                 var level = FileKinds.IsPassive(FileKinds.Of(f.ContentType, f.Path)) || f.ContentType.Contains("zip") || f.ContentType == "application/pdf"
                     ? CompressionLevel.NoCompression : CompressionLevel.Fastest;
                 zip.CreateEntryFromFile(blobs.PathFor(f.BlobSha256), f.Path, level);

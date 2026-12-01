@@ -3,7 +3,7 @@ using Drop.Data;
 
 namespace Drop.Content;
 
-/// <summary>Adresa a sandbox iframu s obsahem artefaktu (prohlížeč /v/ i náhled na detailu).</summary>
+/// <summary>The URL and the sandbox of the iframe with the artifact content (the viewer /v/ and the preview on the detail page).</summary>
 public sealed record FrameInfo(string Url, bool Sandbox)
 {
     public const string SandboxFlags =
@@ -14,19 +14,19 @@ public sealed record FrameInfo(string Url, bool Sandbox)
 
 public sealed class ContentFrame(Store store, ContentUrls urls, ContentAuth auth)
 {
-    /// <param name="inner">Cesta uvnitř artefaktu (včetně query), nebo null pro kořen.</param>
+    /// <param name="inner">The path in the artifact (with the query), or null for the root.</param>
     public async Task<FrameInfo> BuildAsync(ArtifactRow a, CurrentUser? me, string? inner)
     {
         var path = ContentAuth.SafeReturn(inner);
 
-        // Soukromý obsah: grant rovnou v adrese iframu. Přesměrování přes /auth/grant uvnitř iframu
-        // by potřebovalo cookie aplikace, kterou prohlížeč v cross-site rámci nemusí poslat.
+        // Private content: put the grant directly into the iframe URL. A redirect through /auth/grant in
+        // the iframe needs the application cookie, and the browser possibly does not send it in a cross-site frame.
         var url = a.Visibility != Visibility.Public && me is not null
             ? auth.GrantRedirect(a.Slug, me.Id, path)
             : urls.Root(a.Slug) + path.TrimStart('/');
 
-        // Sandbox jen pro obsah, který může spouštět skripty (HTML, SVG, XML, výpis souborů).
-        // Chrome v sandboxovaném iframu zablokuje prohlížeč PDF („blokováno prohlížečem Chrome“).
+        // Use the sandbox only for content that can run scripts (HTML, SVG, XML, the file listing).
+        // Chrome blocks its PDF viewer in a sandboxed iframe ("This page has been blocked by Chrome").
         var target = path.Split('?', 2)[0].TrimStart('/');
         if (target.Length == 0 && a.EntryPath is not null && (a.Kind == Kind.Site || a.FileCount == 1))
         {

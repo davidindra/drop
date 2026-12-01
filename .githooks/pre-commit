@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Reject a commit that adds Czech text to the repository (see CLAUDE.md).
+exec "$(git rev-parse --show-toplevel)/tools/check-english" --staged
