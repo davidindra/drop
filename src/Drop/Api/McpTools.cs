@@ -1,0 +1,206 @@
+using System.ComponentModel;
+using System.Text;
+using Drop.Auth;
+using Drop.Config;
+using Drop.Content;
+using Drop.Data;
+using Drop.Storage;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+
+namespace Drop.Api;
+
+/// <summary>One file for an MCP upload.</summary>
+public sealed record McpFile(
+    [property: Description("The relative path in the artifact, for example index.html or img/logo.png.")] string Path,
+    [property: Description("The content: plain text, or base64 if encoding is base64.")] string Content,
+    [property: Description("text (default) or base64 (for binary files such as images or PDF).")] string? Encoding = null);
+
+/// <summary>
+/// The MCP tools of drop (endpoint /mcp, Streamable HTTP, API token only). They use the same services
+/// as the REST API. The descriptions tell an agent how to use drop well.
+/// </summary>
+[McpServerToolType]
+public static class McpTools
+{
+    [McpServerTool(Name = "list_tags", ReadOnly = true), Description(
+        "List the tags of the user with their descriptions and the number of artifacts. Call this before publish " +
+        "and select the tags that fit the new artifact. The descriptions tell what each tag is for.")]
+    public static async Task<object> ListTags(IHttpContextAccessor http, Store store)
+    {
+        var u = User(http);
+        return new { tags = (await store.ListTagsAsync(u.Id)).Select(DropApi.TagDto) };
+    }
+
+    [McpServerTool(Name = "create_tag"), Description(
+        "Create a tag with a description. Create a tag only if no existing tag fits and the topic will occur again. " +
+        "Write a description that tells what the tag is for. A new tag name in publish also creates a tag, but without a description.")]
+    public static Task<object> CreateTag(IHttpContextAccessor http, Store store,
+        [Description("The tag name: 1 to 40 characters, no commas.")] string name,
+        [Description("What the tag is for (one sentence).")] string description) => Run(async () =>
+    {
+        var u = User(http);
+        var clean = TagNames.Normalize(name);
+        var tag = await store.CreateTagAsync(u.Id, clean, DropApi.Description(description))
+            ?? throw new DropException(409, "The tag \"{0}\" exists.", clean);
+        await store.AuditAsync(u.Id, "tag.create", clean, "mcp");
+        return DropApi.TagDto(tag);
+    });
+
+    [McpServerTool(Name = "publish"), Description(
+        "Publish files as a new artifact and get a link to share. A folder with index.html, or one HTML file, " +
+        "becomes a site; all other uploads become files to download. The default visibility is private (only the user). " +
+        "Use 'users' (signed-in users) or 'public' only if the user wants to share it. Give the URL from the result to the user.")]
+    public static Task<object> Publish(IHttpContextAccessor http, Store store, BlobStore blobs, DropOptions options, ArtifactService service, ContentUrls urls,
+        [Description("The files of the artifact.")] McpFile[] files,
+        [Description("The title. Default: the HTML <title>, the folder name or the file name.")] string? title = null,
+        [Description("private (default), users or public.")] string? visibility = null,
+        [Description("Tags from list_tags (a new name creates a tag).")] string[]? tags = null,
+        [Description("The expiry, for example 7d or 24h. Default: no expiry.")] string? expires = null,
+        [Description("The entry file, if it is not index.html.")] string? entry = null,
+        [Description("True for a single-page application with client-side routing.")] bool? spa = null) => Run(async () =>
+    {
+        var u = User(http);
+        using var upload = await ToUploadAsync(files, blobs, options);
+        var input = ArtifactService.ParseInput(title, visibility, null, entry, expires) with
+        {
+            Spa = spa,
+            Tags = tags is null ? null : TagNames.ParseList(string.Join(',', tags)),
+        };
+        return DropApi.Dto(await service.CreateAsync(u, upload, input, "mcp"), urls, http.HttpContext!);
+    });
+
+    [McpServerTool(Name = "update"), Description(
+        "Upload a new version of an existing artifact. The link stays the same. The new files replace all old files.")]
+    public static Task<object> Update(IHttpContextAccessor http, Store store, BlobStore blobs, DropOptions options, ArtifactService service, ContentUrls urls,
+        [Description("The artifact id.")] string id,
+        [Description("All files of the new version.")] McpFile[] files,
+        [Description("Replace the tags (optional).")] string[]? tags = null) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadManageableAsync(store, id, u);
+        using var upload = await ToUploadAsync(files, blobs, options);
+        var input = ArtifactService.ParseInput(null, null, null, null, null) with
+        {
+            Tags = tags is null ? null : TagNames.ParseList(string.Join(',', tags)),
+        };
+        return DropApi.Dto(await service.AddVersionAsync(u, a, upload, input, "mcp"), urls, http.HttpContext!);
+    });
+
+    [McpServerTool(Name = "list", ReadOnly = true), Description("List the artifacts of the user, the newest first.")]
+    public static async Task<object> List(IHttpContextAccessor http, Store store, ContentUrls urls,
+        [Description("Search in the titles (optional).")] string? query = null,
+        [Description("Only artifacts with all these tags (optional).")] string[]? tags = null)
+    {
+        var u = User(http);
+        var rows = await store.ListArtifactsAsync(u.Id, query, tags is null ? null : TagNames.ParseList(string.Join(',', tags)), limit: 100);
+        return new { artifacts = rows.Select(a => DropApi.Dto(a, urls, http.HttpContext!)) };
+    }
+
+    [McpServerTool(Name = "get", ReadOnly = true), Description("Get an artifact with its files and versions.")]
+    public static Task<object> Get(IHttpContextAccessor http, Store store, ContentUrls urls,
+        [Description("The artifact id.")] string id) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadAsync(store, id);
+        if (!Access.CanView(u, a))
+        {
+            throw new DropException(404, "The artifact does not exist.");
+        }
+
+        var files = await store.ListFilesAsync(a.CurrentVersionId!);
+        var versions = await store.ListVersionsAsync(a.Id);
+        return (object)new
+        {
+            artifact = DropApi.Dto(a, urls, http.HttpContext!),
+            files = files.Select(f => new { path = f.Path, size = f.Size, contentType = f.ContentType }),
+            versions = versions.Select(v => new { number = v.Number, files = v.FileCount, size = v.TotalSize, createdAt = Clock.Iso(v.CreatedAt) }),
+        };
+    });
+
+    [McpServerTool(Name = "set"), Description("Change the title, the visibility, the expiry or the tags of an artifact.")]
+    public static Task<object> Set(IHttpContextAccessor http, Store store, ContentUrls urls,
+        [Description("The artifact id.")] string id,
+        [Description("The new title.")] string? title = null,
+        [Description("private, users or public.")] string? visibility = null,
+        [Description("For example 7d, or never.")] string? expires = null,
+        [Description("Replace the tags.")] string[]? tags = null) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadManageableAsync(store, id, u);
+        await DropApi.ApplyPatchAsync(store, u, a, new PatchArtifactRequest(title, visibility, null, null, expires, Tags: tags));
+        return DropApi.Dto((await store.GetArtifactBySlugAsync(a.Slug))!, urls, http.HttpContext!);
+    });
+
+    [McpServerTool(Name = "delete", Destructive = true), Description("Delete an artifact. The link stops working.")]
+    public static Task<object> Delete(IHttpContextAccessor http, Store store,
+        [Description("The artifact id.")] string id) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadManageableAsync(store, id, u);
+        await store.SoftDeleteArtifactAsync(a.Id);
+        await store.AuditAsync(u.Id, "artifact.delete", a.Slug, "mcp");
+        return (object)new { deleted = a.Slug };
+    });
+
+    private static CurrentUser User(IHttpContextAccessor http) =>
+        CurrentUser.From(http.HttpContext?.User ?? new()) ?? throw new McpException("Not signed in.");
+
+    /// <summary>Give the message of a <see cref="DropException"/> to the agent (else the SDK hides it).</summary>
+    private static async Task<object> Run(Func<Task<object>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (DropException e)
+        {
+            throw new McpException(e.Message);
+        }
+    }
+
+    private static async Task<UploadSet> ToUploadAsync(McpFile[] files, BlobStore blobs, DropOptions options)
+    {
+        if (files is null || files.Length == 0)
+        {
+            throw new McpException("Give at least one file.");
+        }
+
+        var set = new UploadSet();
+        try
+        {
+            var budget = new UploadBudget(options.MaxUnpackedBytes, options.MaxFiles);
+            foreach (var f in files)
+            {
+                var path = PathRules.Sanitize(f.Path) ?? throw new DropException(400, "The path \"{0}\" is not permitted.", f.Path);
+                byte[] bytes;
+                try
+                {
+                    bytes = string.Equals(f.Encoding, "base64", StringComparison.OrdinalIgnoreCase)
+                        ? Convert.FromBase64String(f.Content)
+                        : Encoding.UTF8.GetBytes(f.Content ?? "");
+                }
+                catch (FormatException)
+                {
+                    throw new DropException(400, "The content of \"{0}\" is not valid base64.", f.Path);
+                }
+
+                budget.ConsumeFile();
+                using var ms = new MemoryStream(bytes);
+                set.Items.Add(new UploadItem(path, await blobs.WriteTempAsync(ms, budget, CancellationToken.None)));
+            }
+
+            if (set.Items.GroupBy(i => i.Path, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } dup)
+            {
+                throw new DropException(400, "The file \"{0}\" occurs more than one time in the upload.", dup.Key);
+            }
+
+            return set;
+        }
+        catch
+        {
+            set.Dispose();
+            throw;
+        }
+    }
+}

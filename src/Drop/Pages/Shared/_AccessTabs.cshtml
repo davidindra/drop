@@ -1,0 +1,7 @@
+@model string
+@* The tabs of the access section: API tokens, MCP, CLI. *@
+<nav class="seg tabs" aria-label="@T["Access"]">
+    <a href="/access/tokens" class="@(Model == "tokens" ? "on" : "")">@T["API tokens"]</a>
+    <a href="/access/mcp" class="@(Model == "mcp" ? "on" : "")">MCP</a>
+    <a href="/access/cli" class="@(Model == "cli" ? "on" : "")">CLI</a>
+</nav>

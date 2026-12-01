@@ -1,0 +1,30 @@
+@page "/access/cli"
+@inject Drop.Content.ContentUrls Urls
+@{
+    ViewData["Title"] = "CLI";
+    var origin = Urls.AppOrigin();
+}
+<h1>@T["Access"]</h1>
+<partial name="_AccessTabs" model="@("cli")" />
+
+<p class="muted lead">@T["The drop command uploads files and folders from a terminal and prints the link. It needs bash, curl, tar and python3."]</p>
+
+<section class="card">
+    <h2>@T["Installation"]</h2>
+    <pre>mkdir -p ~/.local/bin ~/.config/drop
+curl -fsSL @origin/cli/drop -o ~/.local/bin/drop && chmod +x ~/.local/bin/drop
+read -rs DROP_TOKEN &amp;&amp; printf '%s\n' "$DROP_TOKEN" &gt; ~/.config/drop/token &amp;&amp; chmod 600 ~/.config/drop/token</pre>
+    <p class="muted small">@T["The last command waits for the API token: paste it and press Enter."] <a href="/access/tokens">@T["Create an API token"]</a></p>
+</section>
+
+<section class="card">
+    <h2>@T["Use"]</h2>
+    <pre>drop report.pdf                         # @T["prints the link"]
+drop ./dist --name "Dashboard" --users  # @T["a site, for signed-in users"]
+drop ./dist --update &lt;id&gt;               # @T["a new version, the same link"]
+drop ./dist --tag report --tag 2026     # @T["with tags"]
+drop tags                               # @T["your tags with their descriptions"]
+drop tag report "Weekly reports"        # @T["create a tag or change its description"]
+drop ls · drop info &lt;id&gt; · drop set &lt;id&gt; --public · drop rm &lt;id&gt;
+drop --help</pre>
+</section>

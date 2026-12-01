@@ -332,3 +332,4 @@ table.grid .r { text-align: right; }
 /* footer (not in the viewer /v/) */
 .foot { max-width: 860px; margin: 0 auto; padding: 0 1rem 2rem; text-align: center; font-size: .75rem; color: var(--muted); }
 .foot a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); }
+.seg.tabs { margin: .2rem 0 1rem; }

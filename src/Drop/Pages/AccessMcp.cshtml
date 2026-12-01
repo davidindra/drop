@@ -1,0 +1,55 @@
+@page "/access/mcp"
+@inject Drop.Content.ContentUrls Urls
+@{
+    ViewData["Title"] = "MCP";
+    var origin = Urls.AppOrigin();
+    var tools = new (string Name, string Text)[]
+    {
+        ("list_tags", "List your tags with their descriptions."),
+        ("create_tag", "Create a tag with a description."),
+        ("publish", "Publish files (text or base64) as a new artifact and get the link."),
+        ("update", "Upload a new version; the link stays the same."),
+        ("list", "List your artifacts (search, tags)."),
+        ("get", "Get an artifact with its files and versions."),
+        ("set", "Change the title, the visibility, the expiry or the tags."),
+        ("delete", "Delete an artifact."),
+    };
+}
+<h1>@T["Access"]</h1>
+<partial name="_AccessTabs" model="@("mcp")" />
+
+<p class="muted lead">@T["drop has an MCP server. Claude and other AI agents can publish and manage artifacts with it. It uses an API token (the sign-in cookie of the browser does not work)."]</p>
+
+<section class="card">
+    <h2>@T["Claude Code"]</h2>
+    <p>@T["Create an API token, then run this command (put the token in place of TOKEN):"]</p>
+    <pre>claude mcp add --transport http drop @origin/mcp \
+  --header "Authorization: Bearer TOKEN"</pre>
+    <p class="muted small">@T["Add --scope user to use drop in all projects."]</p>
+    <p><a class="button" href="/access/tokens">@Icons.Get("key", 16) @T["Create an API token"]</a></p>
+</section>
+
+<section class="card">
+    <h2>@T["Other MCP clients"]</h2>
+    <p>@T["Endpoint (Streamable HTTP):"] <code>@origin/mcp</code></p>
+    <pre>{
+  "mcpServers": {
+    "drop": {
+      "type": "http",
+      "url": "@origin/mcp",
+      "headers": { "Authorization": "Bearer TOKEN" }
+    }
+  }
+}</pre>
+</section>
+
+<section class="card">
+    <h2>@T["Tools"]</h2>
+    <ul class="files">
+        @foreach (var (name, text) in tools)
+        {
+            <li><code>@name</code><span class="muted">@T[text]</span></li>
+        }
+    </ul>
+    <p class="muted small">@T["Tip: write good descriptions for your tags. Before an upload, the agent reads them and selects the tags that fit."]</p>
+</section>

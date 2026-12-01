@@ -81,6 +81,7 @@ public static class DropApp
                     _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) })
                 : System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("get"));
         });
+        services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools([typeof(Api.McpTools)]);
         services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/").AllowAnonymousToPage("/Index").AllowAnonymousToPage("/View").AllowAnonymousToPage("/Login").AllowAnonymousToPage("/Denied"));
 
         var app = builder.Build();
@@ -134,6 +135,15 @@ public static class DropApp
 
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous();
         app.MapGet("/highlight.css", () => Results.Text(CodeHighlight.Css, "text/css")).AllowAnonymous();
+        app.MapGet("/tokens", () => Results.Redirect("/access/tokens")).AllowAnonymous();
+        app.MapGet("/cli/drop", (ContentUrls urls) =>
+        {
+            // The drop command with the address of this server as the default.
+            using var stream = typeof(DropApp).Assembly.GetManifestResourceStream("Drop.cli.drop")!;
+            var script = new StreamReader(stream).ReadToEnd()
+                .Replace("${DROP_SERVER:-https://drop.davidindra.cz}", "${DROP_SERVER:-" + urls.AppOrigin() + "}", StringComparison.Ordinal);
+            return Results.Text(script, "text/x-shellscript");
+        }).AllowAnonymous();
         app.MapGet("/auth/grant", GrantAsync).RequireAuthorization();
         app.MapGet("/lang/{code}", (HttpContext ctx, string code, string? r) =>
         {
@@ -151,6 +161,9 @@ public static class DropApp
         }).AllowAnonymous();
         app.MapDropApi();
         app.MapViewerFiles();
+
+        // MCP for agents: only an API token, not the sign-in cookie (a cookie request could come from a different site).
+        app.MapMcp("/mcp").RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Schemes.Token });
         app.MapRazorPages();
         return app;
     }

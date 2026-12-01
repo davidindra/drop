@@ -1,11 +1,12 @@
-@page "/tokens"
+@page "/access/tokens"
 @model Drop.Pages.TokensModel
 @inject Drop.Content.ContentUrls Urls
 @{
     ViewData["Title"] = T["API tokens"];
     var origin = Urls.AppOrigin();
 }
-<h1>@T["API tokens"]</h1>
+<h1>@T["Access"]</h1>
+<partial name="_AccessTabs" model="@("tokens")" />
 <p class="muted lead">@T["A token lets scripts, CI or Claude upload and manage artifacts without a sign-in in the browser. It has the same permissions as you, thus keep it as safe as a password."]</p>
 
 @if (Model.NewToken is not null)

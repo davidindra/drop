@@ -455,6 +455,74 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Mcp_tools_publish_and_use_tags()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+
+        async Task<System.Text.Json.JsonElement> Rpc(string method, object? args = null, string? token = null)
+        {
+            var req = TestApp.Request(HttpMethod.Post, "/mcp", token ?? t, JsonContent.Create(new { jsonrpc = "2.0", id = 1, method, @params = args ?? new { } }));
+            req.Headers.Accept.ParseAdd("application/json");
+            req.Headers.Accept.ParseAdd("text/event-stream");
+            var res = await c.SendAsync(req);
+            var body = await res.Content.ReadAsStringAsync();
+            Assert.True(res.IsSuccessStatusCode, body);
+            var json = body.StartsWith("{") ? body : body.Split('\n').First(l => l.StartsWith("data:"))[5..];
+            return System.Text.Json.JsonDocument.Parse(json).RootElement;
+        }
+
+        System.Text.Json.JsonElement Call(System.Text.Json.JsonElement r)
+        {
+            Assert.True(r.TryGetProperty("result", out var result), r.ToString());
+            return System.Text.Json.JsonDocument.Parse(result.GetProperty("content")[0].GetProperty("text").GetString()!).RootElement;
+        }
+
+        var tools = await Rpc("tools/list");
+        Assert.True(tools.TryGetProperty("result", out _), tools.ToString());
+        var names = tools.GetProperty("result").GetProperty("tools").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToHashSet();
+        Assert.Superset(new HashSet<string?> { "list_tags", "create_tag", "publish", "update", "list", "get", "set", "delete" }, names);
+
+        Call(await Rpc("tools/call", new { name = "create_tag", arguments = new { name = "report", description = "Reports" } }));
+        var published = Call(await Rpc("tools/call", new
+        {
+            name = "publish",
+            arguments = new
+            {
+                files = new object[]
+                {
+                    new { path = "index.html", content = "<title>Agent page</title><h1>hi</h1>" },
+                    new { path = "logo.png", content = Convert.ToBase64String([1, 2, 3]), encoding = "base64" },
+                },
+                tags = new[] { "report" },
+            },
+        }));
+        Assert.Equal("Agent page", published.GetProperty("title").GetString());
+        Assert.Equal("private", published.GetProperty("visibility").GetString());
+        Assert.Equal("report", published.GetProperty("tags")[0].GetString());
+        var slug = published.GetProperty("id").GetString();
+        Assert.Equal(new byte[] { 1, 2, 3 }, await (await c.SendAsync(TestApp.Request(HttpMethod.Get, published.GetProperty("contentUrl").GetString() + "logo.png", t))).Content.ReadAsByteArrayAsync());
+
+        var tagList = Call(await Rpc("tools/call", new { name = "list_tags" }));
+        Assert.Equal(1, tagList.GetProperty("tags")[0].GetProperty("artifacts").GetInt32());
+
+        // an error gives a message to the agent
+        var error = await Rpc("tools/call", new { name = "get", arguments = new { id = "nothing" } });
+        Assert.True(error.GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.Contains("does not exist", error.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+
+        // the sign-in cookie is not accepted, only a token
+        var browser = app.Client();
+        await TestApp.LoginAsync(browser, "alice");
+        var cookieReq = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" }) };
+        cookieReq.Headers.Accept.ParseAdd("application/json");
+        cookieReq.Headers.Accept.ParseAdd("text/event-stream");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.SendAsync(cookieReq)).StatusCode);
+        Assert.NotNull(slug);
+    }
+
+    [Fact]
     public async Task Quick_put_single_file_with_range()
     {
         await using var app = await TestApp.StartAsync();
@@ -702,7 +770,13 @@ public sealed class DropTests
         var home = await c.GetStringAsync("/");
         Assert.Contains("My artifacts", home);
         Assert.Contains(">admin<", home);
-        Assert.Contains("API tokens", await c.GetStringAsync("/tokens"));
+        Assert.Contains("API tokens", await c.GetStringAsync("/access/tokens"));
+        Assert.Equal("/access/tokens", (await c.GetAsync("/tokens")).Headers.Location!.OriginalString);
+        Assert.Contains("claude mcp add --transport http drop https://drop.test/mcp", await c.GetStringAsync("/access/mcp"));
+        Assert.Contains("https://drop.test/cli/drop", await c.GetStringAsync("/access/cli"));
+        var cli = await c.GetStringAsync("/cli/drop");
+        Assert.StartsWith("#!/usr/bin/env bash", cli);
+        Assert.Contains("${DROP_SERVER:-https://drop.test}", cli);
         Assert.Contains("New tag", await c.GetStringAsync("/tags"));
         Assert.Contains($"drop {AppInfo.Version}", home);                 // the footer with the version
         Assert.Contains("https://github.com/davidindra/drop", home);

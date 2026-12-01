@@ -217,8 +217,8 @@ docs/                PLAN.md, screenshots/
 - ✅ Rendered Markdown in the "files" viewer (Markdig, raw HTML disabled, only safe link schemes,
   relative links and images point to the artifact files).
 - ✅ Syntax highlighting for source code in the "files" viewer (ColorCode, MIT, on the server, light and dark colors).
-- **MCP endpoint** `/mcp` (Streamable HTTP, bearer token): `publish`, `update`, `list`, `get`,
-  `set_visibility`, `delete`; registration in Claude Code.
+- ✅ MCP endpoint `/mcp` (Streamable HTTP, API token only): `list_tags`, `create_tag`, `publish`,
+  `update`, `list`, `get`, `set`, `delete`. The Access section (API tokens, MCP, CLI) shows the setup.
 - ✅ Cleanup: a job each hour removes deleted and expired artifacts after `DROP_PURGE_AFTER` (30 days),
   then the blobs and previews that no file uses, and old temporary files.
 - ✅ Older versions: the content of version n is at `…/__drop/v/<n>/…`, the viewer shows it with

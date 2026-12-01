@@ -125,6 +125,16 @@ drop finds the kind automatically: `index.html` in the root, or one HTML file on
 All other uploads are files. A common root folder (`dist/…`) is removed from the paths. The
 API returns error messages in the language of the `Accept-Language` header.
 
+## MCP
+
+drop has an MCP server at `<APP_URL>/mcp` (Streamable HTTP). It accepts only an API token, not the
+sign-in cookie. Tools: `list_tags`, `create_tag`, `publish` (files as text or base64), `update`,
+`list`, `get`, `set`, `delete`. The web user interface shows the setup (Access → MCP).
+
+```bash
+claude mcp add --transport http drop https://drop.example.com/mcp --header "Authorization: Bearer $DROP_TOKEN"
+```
+
 ## The `drop` command
 
 [`tools/drop`](tools/drop) is a small API client (bash, `curl`, `tar`, `python3`):
@@ -138,7 +148,8 @@ drop tags · drop tag report "Weekly reports"
 drop ls · drop info <id> · drop set <id> --private · drop rm <id>
 ```
 
-Settings: `DROP_SERVER`, the token in `DROP_TOKEN` or in the file `~/.config/drop/token`.
+Settings: `DROP_SERVER`, the token in `DROP_TOKEN` or in the file `~/.config/drop/token`. The server
+gives the command with its own address as the default at `<APP_URL>/cli/drop` (Access → CLI).
 
 ## Development
 

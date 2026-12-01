@@ -32,7 +32,7 @@ public sealed class TokensModel(Store store, TokenService tokens) : PageModel
             await store.AuditAsync(me.Id, "token.revoke", id);
         }
 
-        return Redirect("/tokens");
+        return Redirect("/access/tokens");
     }
 
     private CurrentUser Me()
