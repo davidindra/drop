@@ -239,10 +239,14 @@ po přepnutí na veřejný ano, nová verze je na stejné URL, a všechno běž�
 - přehled pro správce: uživatelé, místo na disku
 
 ### Fáze 3 — volitelně
-- sdílení konkrétním uživatelům / skupinám Authentiku
-- kvóty na uživatele, statistiky zobrazení
+- statistiky zobrazení
 - záloha (SQLite `VACUUM INTO` + bloby, případně Litestream), obnova
-- vlastní doména artefaktu (CNAME), heslem chráněné odkazy, platnost odkazu
+- heslem chráněné odkazy, platnost odkazu
+
+### Někdy v budoucnu (zatím nepotřebujeme, rozhodnuto 2026-12-01)
+- sdílení konkrétním uživatelům / skupinám Authentiku (dnes jen jen já / přihlášení / veřejně)
+- kvóty na uživatele
+- vlastní doména artefaktu (CNAME)
 
 ## Přechod z artifact-serveru a úklid starých domén
 
