@@ -440,6 +440,15 @@ public sealed class DropTests
         Assert.Contains("img/dot.svg", detail);
         Assert.Contains("Nahrát novou verzi", detail);
         Assert.Contains("<iframe", detail);
+        Assert.DoesNotContain("<details class=\"card\" open", detail); // web: soubory sbalené
+
+        // soubory (ne web): bez náhledu, seznam rozbalený
+        var req2 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/artifacts") { Content = TestApp.Multipart(("a.txt", "a"), ("b.txt", "b")) };
+        req2.Headers.Add("X-Drop-CSRF", csrf);
+        var filesSlug = (await TestApp.JsonAsync(await c.SendAsync(req2), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var filesDetail = await c.GetStringAsync($"/a/{filesSlug}");
+        Assert.DoesNotContain("<iframe", filesDetail);
+        Assert.Contains("<details class=\"card\" open", filesDetail);
     }
 
     [Theory]
