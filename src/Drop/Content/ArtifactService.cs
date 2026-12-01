@@ -7,7 +7,8 @@ using Drop.Storage;
 
 namespace Drop.Content;
 
-public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire, bool? Spa = null);
+/// <param name="Tags">The tags of the owner to set (null = no change).</param>
+public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire, bool? Spa = null, IReadOnlyList<string>? Tags = null);
 
 /// <summary>Creates artifacts and versions. Finds the kind (site or files) and the entry file.</summary>
 public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options, Localization.Text t)
@@ -18,7 +19,11 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
     /// <summary>Read the options from the upload fields or the query (title, visibility, kind, entry, expires).</summary>
     public static ArtifactInput InputFrom(UploadSet set) => ParseInput(
         set.Field("title"), set.Field("visibility"), set.Field("kind"), set.Field("entry"), set.Field("expires") ?? set.Field("expires_in"))
-        with { Spa = ParseSpa(set.Field("spa"), set.Field("routing")) };
+        with { Spa = ParseSpa(set.Field("spa"), set.Field("routing")), Tags = TagField(set.Field("tags"), set.Field("tag")) };
+
+    /// <summary>Tags from "tags=a,b" or "tag=a" (more tag fields give "a,b"); null if no field is given.</summary>
+    public static IReadOnlyList<string>? TagField(string? tags, string? tag) =>
+        tags is null && tag is null ? null : TagNames.ParseList(string.Join(',', new[] { tags, tag }.Where(x => x is not null)));
 
     /// <summary>SPA mode from <c>spa=1</c> or <c>routing=spa</c> (the artifact-server CLI used the second form).</summary>
     public static bool? ParseSpa(string? spa, string? routing = null) =>
@@ -91,6 +96,10 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
             """, new { artifactId, slug, owner = user.Id, title, kind, locked = input.Kind is not null, visibility = input.Visibility ?? Visibility.Private, now, expiresAt, spa = input.Spa ?? false }, tx);
         await InsertVersionAsync(c, tx, artifactId, versionId, 1, entry, upload, user, via, now);
         await tx.CommitAsync();
+        if (input.Tags is { Count: > 0 } tags)
+        {
+            await store.SetArtifactTagsAsync(artifactId, user.Id, tags);
+        }
 
         await store.AuditAsync(user.Id, "artifact.create", slug, $"{upload.Items.Count} files, {via}");
         return (await store.GetArtifactBySlugAsync(slug))!;
@@ -116,6 +125,16 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
             WHERE id = @id
             """, new { id = artifact.Id, kind, locked = input.Kind is not null, title = input.Title, visibility = input.Visibility, spa = input.Spa, now }, tx);
         await tx.CommitAsync();
+
+        if (input.Tags is { } tags)
+        {
+            if (user.Id != artifact.OwnerId)
+            {
+                throw new DropException(403, "Only the owner can change the tags.");
+            }
+
+            await store.SetArtifactTagsAsync(artifact.Id, artifact.OwnerId, tags);
+        }
 
         await store.AuditAsync(user.Id, "artifact.version", artifact.Slug, $"v{number}, {upload.Items.Count} files, {via}");
         return (await store.GetArtifactBySlugAsync(artifact.Slug))!;

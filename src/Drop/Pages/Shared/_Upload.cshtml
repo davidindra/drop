@@ -45,6 +45,10 @@
             <span class="lbl">@T["Who can see it"]</span>
             <partial name="_Visibility" model="new VisibilityPicker(Visibility.Private, false)" />
 
+            <label class="lbl" for="up-tags">@T["Tags"] <span class="muted">@T["(optional, separate with commas; only you can see them)"]</span></label>
+            <input id="up-tags" name="tags" list="my-tags" autocomplete="off" placeholder="@T["for example report, 2026"]">
+            <partial name="_TagList" />
+
             <label class="lbl" for="up-expires">@T["Expiry"]</label>
             <select id="up-expires" name="expires">
                 <option value="">@T["No expiry"]</option>

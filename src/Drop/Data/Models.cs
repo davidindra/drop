@@ -86,8 +86,48 @@ public sealed class ArtifactRow
     public int? FileCount { get; set; }
     public long? TotalSize { get; set; }
     public string? EntryPath { get; set; }
+    public string? TagList { get; set; }
+
+    /// <summary>The tag names, sorted by name.</summary>
+    public IReadOnlyList<string> Tags => string.IsNullOrEmpty(TagList) ? [] : TagList.Split('\u001f');
 
     public bool IsLive(long now) => DeletedAt is null && (ExpiresAt is null || ExpiresAt > now);
+}
+
+/// <summary>A tag of one user. Each user has own tags; the name is unique for the user (any case).</summary>
+public sealed class TagRow
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string OwnerId { get; set; } = "";
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+
+    // from the list query
+    public long Count { get; set; }
+}
+
+/// <summary>The rules for tag names.</summary>
+public static class TagNames
+{
+    public const int MaxLength = 40;
+
+    /// <summary>Split a comma-separated list and normalize each name. Throw an exception for a name that is not valid.</summary>
+    public static IReadOnlyList<string> ParseList(string? list) =>
+        string.IsNullOrWhiteSpace(list) ? [] : list.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).Select(Normalize)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    public static string Normalize(string name)
+    {
+        var clean = System.Text.RegularExpressions.Regex.Replace(name.Trim(), @"\s+", " ");
+        if (clean.Length == 0 || clean.Length > MaxLength || clean.Any(char.IsControl) || clean.Contains(','))
+        {
+            throw new Storage.DropException(400, "A tag name must have 1 to {0} characters and no commas.", MaxLength);
+        }
+
+        return clean;
+    }
 }
 
 public sealed class VersionRow

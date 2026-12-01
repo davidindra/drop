@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.Antiforgery;
 
 namespace Drop.Api;
 
-public sealed record PatchArtifactRequest(string? Title, string? Visibility, string? Entry, string? Kind, string? Expires, bool? Spa = null);
+public sealed record PatchArtifactRequest(string? Title, string? Visibility, string? Entry, string? Kind, string? Expires, bool? Spa = null, string[]? Tags = null);
+
+public sealed record TagRequest(string? Name, string? Description);
 
 public sealed record CreateTokenRequest(string? Name, string? Expires);
 
@@ -24,10 +26,12 @@ public static class DropApi
             return Results.Json(new { id = u.Id, name = u.Name, admin = u.IsAdmin });
         });
 
-        api.MapGet("/artifacts", async (HttpContext ctx, Store store, ContentUrls urls, string? q, bool? all) =>
+        api.MapGet("/artifacts", async (HttpContext ctx, Store store, ContentUrls urls, string? q, bool? all, string[]? tag) =>
         {
             var u = CurrentUser.Require(ctx);
-            var rows = await store.ListArtifactsAsync(all == true && u.IsAdmin ? null : u.Id, q);
+            var tags = TagNames.ParseList(string.Join(',', tag ?? []));
+            // A tag filter finds only own artifacts: the tags of other users are not visible.
+            var rows = await store.ListArtifactsAsync(all == true && u.IsAdmin && tags.Count == 0 ? null : u.Id, q, tags);
             return Results.Json(new { artifacts = rows.Select(a => Dto(a, urls, ctx)) });
         });
 
@@ -100,6 +104,46 @@ public static class DropApi
             return Results.Json(Dto(a, urls, ctx), statusCode: 201);
         });
 
+        api.MapGet("/tags", async (HttpContext ctx, Store store) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            return Results.Json(new { tags = (await store.ListTagsAsync(u.Id)).Select(TagDto) });
+        });
+
+        api.MapPost("/tags", async (HttpContext ctx, TagRequest body, Store store) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var name = TagNames.Normalize(body.Name ?? "");
+            var tag = await store.CreateTagAsync(u.Id, name, Description(body.Description))
+                ?? throw new DropException(409, "The tag \"{0}\" exists.", name);
+            await store.AuditAsync(u.Id, "tag.create", name);
+            return Results.Json(TagDto(tag), statusCode: 201);
+        });
+
+        api.MapPatch("/tags/{name}", async (HttpContext ctx, string name, TagRequest body, Store store) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var tag = await store.GetTagAsync(u.Id, name) ?? throw new DropException(404, "The tag does not exist.");
+            var newName = body.Name is null ? null : TagNames.Normalize(body.Name);
+            if (newName is not null && !newName.Equals(tag.Name, StringComparison.OrdinalIgnoreCase) && await store.GetTagAsync(u.Id, newName) is not null)
+            {
+                throw new DropException(409, "The tag \"{0}\" exists.", newName);
+            }
+
+            await store.UpdateTagAsync(tag.Id, newName, body.Description is null ? null : Description(body.Description));
+            await store.AuditAsync(u.Id, "tag.update", tag.Name, newName);
+            return Results.Json(TagDto((await store.GetTagAsync(u.Id, newName ?? tag.Name))!));
+        });
+
+        api.MapDelete("/tags/{name}", async (HttpContext ctx, string name, Store store) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var tag = await store.GetTagAsync(u.Id, name) ?? throw new DropException(404, "The tag does not exist.");
+            await store.DeleteTagAsync(tag.Id);
+            await store.AuditAsync(u.Id, "tag.delete", tag.Name);
+            return Results.NoContent();
+        });
+
         api.MapGet("/tokens", async (HttpContext ctx, Store store) =>
         {
             var u = RequireCookieUser(ctx);
@@ -159,9 +203,24 @@ public static class DropApi
             await store.SetKindAsync(a.Id, input.Kind);
         }
 
+        if (body.Tags is { } tags)
+        {
+            // Tags are private to the owner: also an admin cannot see or change them.
+            if (u.Id != a.OwnerId)
+            {
+                throw new DropException(403, "Only the owner can change the tags.");
+            }
+
+            await store.SetArtifactTagsAsync(a.Id, a.OwnerId, TagNames.ParseList(string.Join(',', tags)));
+        }
+
         await store.AuditAsync(u.Id, "artifact.update", a.Slug,
             string.Join(", ", new[] { input.Title is null ? null : "title", input.Visibility, input.Entry, input.Kind, body.Expires }.Where(x => x is not null)));
     }
+
+    public static object TagDto(TagRow t) => new { name = t.Name, description = t.Description, artifacts = t.Count, createdAt = Clock.Iso(t.CreatedAt) };
+
+    public static string Description(string? d) => (d ?? "").Trim() is var s && s.Length > 500 ? s[..500] : (d ?? "").Trim();
 
     public static string TokenName(string? name) =>
         string.IsNullOrWhiteSpace(name) ? "token" : name.Trim()[..Math.Min(name.Trim().Length, 100)];
@@ -219,6 +278,8 @@ public static class DropApi
             size = a.TotalSize,
             entry = a.EntryPath,
             spa = a.Spa,
+            // tags are private to the owner of the artifact
+            tags = CurrentUser.From(ctx.User)?.Id == a.OwnerId ? a.Tags : null,
             createdAt = Clock.Iso(a.CreatedAt),
             updatedAt = Clock.Iso(a.UpdatedAt),
             expiresAt = Clock.Iso(a.ExpiresAt),

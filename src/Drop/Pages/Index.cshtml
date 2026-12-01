@@ -30,10 +30,21 @@ else
             }
             <form method="get">
                 @if (Model.All) { <input type="hidden" name="all" value="true"> }
+                @foreach (var tg in Model.Tags) { <input type="hidden" name="tag" value="@tg"> }
                 <input type="search" name="q" value="@Model.Q" placeholder="@T["Search by title…"]" aria-label="@T["Search"]">
             </form>
         </div>
     </div>
+    @if (Model.Tags.Count > 0)
+    {
+        <p class="filter">@T["Filter:"]
+            @foreach (var tg in Model.Tags)
+            {
+                <a class="tag on" href="@Model.FilterUrl(remove: tg)" title="@T["Remove the filter"]">@tg ✕</a>
+            }
+            <a class="small" href="/tags">@T["All tags"]</a>
+        </p>
+    }
     @if (Model.Artifacts.Count == 0)
     {
         <div class="empty">
@@ -68,6 +79,15 @@ else
                             </span>
                         </span>
                     </a>
+                    @if (a.OwnerId == Model.Me.Id && a.Tags.Count > 0)
+                    {
+                        <span class="item-tags">
+                            @foreach (var tg in a.Tags)
+                            {
+                                <a class="tag" href="@Model.FilterUrl(add: tg)">@tg</a>
+                            }
+                        </span>
+                    }
                     <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>
                     @if (!expired)
                     {

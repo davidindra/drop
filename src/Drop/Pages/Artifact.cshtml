@@ -44,6 +44,10 @@ else if (Request.Query.ContainsKey("updated"))
                 <button type="button" class="link" data-rename-cancel>@T["Cancel"]</button>
             </form>
         }
+        @if (Model.IsOwner && a.Tags.Count > 0)
+        {
+            <p class="art-tags">@foreach (var tg in a.Tags) { <a class="tag" href="/?tag=@Uri.EscapeDataString(tg)">@tg</a> }</p>
+        }
         <p class="muted">@kindLabel · @T.Plural(a.FileCount ?? 0, "{0} file", "{0} files") · @T.Size(a.TotalSize ?? 0)
             · @T.Format("uploaded by {0}", a.OwnerName) <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
             @if (a.VersionNumber > 1) { <text> · @T.Format("version {0}", a.VersionNumber)</text> }</p>

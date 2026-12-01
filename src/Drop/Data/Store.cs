@@ -7,7 +7,9 @@ namespace Drop.Data;
 public sealed class Store(Db db)
 {
     private const string ArtifactSelect = """
-        SELECT a.*, u.name AS owner_name, v.number AS version_number, v.file_count, v.total_size, v.entry_path
+        SELECT a.*, u.name AS owner_name, v.number AS version_number, v.file_count, v.total_size, v.entry_path,
+               (SELECT group_concat(name, char(31)) FROM (
+                    SELECT t.name FROM artifact_tags x JOIN tags t ON t.id = x.tag_id WHERE x.artifact_id = a.id ORDER BY t.name)) AS tag_list
         FROM artifacts a
         JOIN users u ON u.id = a.owner_id
         LEFT JOIN versions v ON v.id = a.current_version_id
@@ -101,18 +103,95 @@ public sealed class Store(Db db)
             ArtifactSelect + " WHERE a.slug = @slug AND a.deleted_at IS NULL", new { slug });
     }
 
-    public async Task<IReadOnlyList<ArtifactRow>> ListArtifactsAsync(string? ownerId, string? search, int limit = 500)
+    /// <param name="tags">Only artifacts with all these tags (empty or null = no filter).</param>
+    public async Task<IReadOnlyList<ArtifactRow>> ListArtifactsAsync(string? ownerId, string? search, IReadOnlyList<string>? tags = null, int limit = 500)
     {
         await using var c = await db.OpenAsync();
         var like = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
+        var tagNames = tags?.Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
         var rows = await c.QueryAsync<ArtifactRow>(ArtifactSelect + """
              WHERE a.deleted_at IS NULL
                AND (@ownerId IS NULL OR a.owner_id = @ownerId)
                AND (@like IS NULL OR a.title LIKE @like OR a.slug LIKE @like)
+               AND (@tagCount = 0 OR (SELECT COUNT(*) FROM artifact_tags x JOIN tags t ON t.id = x.tag_id
+                                      WHERE x.artifact_id = a.id AND t.name IN @tagNames) = @tagCount)
              ORDER BY a.updated_at DESC
              LIMIT @limit
-            """, new { ownerId, like, limit });
+            """, new { ownerId, like, limit, tagNames, tagCount = tagNames.Length });
         return rows.AsList();
+    }
+
+    // ---- tags ----
+
+    /// <summary>The tags of one user, with the number of live artifacts for each tag.</summary>
+    public async Task<IReadOnlyList<TagRow>> ListTagsAsync(string ownerId)
+    {
+        await using var c = await db.OpenAsync();
+        var rows = await c.QueryAsync<TagRow>("""
+            SELECT t.*,
+                   (SELECT COUNT(*) FROM artifact_tags x JOIN artifacts a ON a.id = x.artifact_id
+                    WHERE x.tag_id = t.id AND a.deleted_at IS NULL) AS count
+            FROM tags t WHERE t.owner_id = @ownerId
+            ORDER BY t.name
+            """, new { ownerId });
+        return rows.AsList();
+    }
+
+    public async Task<TagRow?> GetTagAsync(string ownerId, string name)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleOrDefaultAsync<TagRow>("SELECT * FROM tags WHERE owner_id = @ownerId AND name = @name", new { ownerId, name });
+    }
+
+    /// <summary>Create a tag of a user. Return null if the user has a tag with the same name (any case).</summary>
+    public async Task<TagRow?> CreateTagAsync(string ownerId, string name, string description)
+    {
+        await using var c = await db.OpenAsync();
+        var now = Clock.Now();
+        var created = await c.ExecuteAsync("""
+            INSERT INTO tags (id, owner_id, name, description, created_at, updated_at)
+            VALUES (@id, @ownerId, @name, @description, @now, @now) ON CONFLICT (owner_id, name) DO NOTHING
+            """, new { id = Ids.New(), ownerId, name, description, now });
+        return created == 0 ? null : await GetTagAsync(ownerId, name);
+    }
+
+    public async Task UpdateTagAsync(string id, string? name, string? description)
+    {
+        await using var c = await db.OpenAsync();
+        await c.ExecuteAsync("""
+            UPDATE tags SET name = COALESCE(@name, name), description = COALESCE(@description, description), updated_at = @now
+            WHERE id = @id
+            """, new { id, name, description, now = Clock.Now() });
+    }
+
+    public async Task DeleteTagAsync(string id)
+    {
+        await using var c = await db.OpenAsync();
+        await c.ExecuteAsync("DELETE FROM tags WHERE id = @id", new { id });
+    }
+
+    /// <summary>
+    /// Replace the tags of an artifact with tags of its owner. Create the tags that the owner does not
+    /// have yet (with an empty description).
+    /// </summary>
+    public async Task SetArtifactTagsAsync(string artifactId, string ownerId, IReadOnlyList<string> names)
+    {
+        await using var c = await db.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        var now = Clock.Now();
+        await c.ExecuteAsync("DELETE FROM artifact_tags WHERE artifact_id = @artifactId", new { artifactId }, tx);
+        foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            await c.ExecuteAsync("""
+                INSERT INTO tags (id, owner_id, name, description, created_at, updated_at)
+                VALUES (@id, @ownerId, @name, '', @now, @now) ON CONFLICT (owner_id, name) DO NOTHING
+                """, new { id = Ids.New(), ownerId, name, now }, tx);
+            await c.ExecuteAsync("""
+                INSERT INTO artifact_tags (artifact_id, tag_id) SELECT @artifactId, id FROM tags WHERE owner_id = @ownerId AND name = @name
+                """, new { artifactId, ownerId, name }, tx);
+        }
+
+        await tx.CommitAsync();
     }
 
     // ---- admin overview ----

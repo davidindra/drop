@@ -227,6 +227,10 @@ docs/                PLAN.md, screenshots/
 - ✅ Admin overview `/admin`: users, artifacts, versions, disk usage, the largest artifacts, the
   maintenance job (last run, start now).
 
+- ✅ Tags: each user has own tags with a description; an artifact has more tags of its owner; only
+  the owner sees them (also not an admin). Filter by tags (all must match), the tags page, the API
+  (`/api/v1/tags`), the `drop` command (`--tag`, `drop tags`, `drop tag`).
+
 ### Phase 3: optional
 - View statistics.
 - Backup (SQLite `VACUUM INTO` and the blobs, or Litestream) and restore.

@@ -6,7 +6,8 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - Upload a file, a folder, a zip/tar.gz or a full HTML site (web user interface or API) and get a link.
 - A site with its assets (CSS, JS, images, relative paths) runs as a normal site.
 - Visibility: **only me** (default), **signed-in users** or **public**.
-- A new version of the content keeps the same link.
+- A new version of the content keeps the same link. Older versions can be shown and restored.
+- Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
 - Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
 - The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
 - A "files" artifact shows a gallery with a lightbox, players for video and audio, and text previews.
@@ -104,16 +105,18 @@ curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: applicati
 |---|---|---|
 | `POST` | `/api/v1/artifacts` | a new artifact: multipart `files`, or a body with `application/zip`, `application/gzip` (tar.gz), `application/x-tar` |
 | `PUT`/`POST` | `/api/v1/put/{name}` | a new artifact from one file in the body |
-| `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search, `?all=true` for admins) |
+| `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search, `?tag=` filter (all tags must match), `?all=true` for admins) |
 | `GET` | `/api/v1/artifacts/{id}` | details, files, versions |
 | `PUT` | `/api/v1/artifacts/{id}` | a new version (the same formats as POST) |
 | `POST` | `/api/v1/artifacts/{id}/versions/{n}/restore` | restore version n as a new version |
-| `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `spa` |
+| `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `spa`, `tags` (owner only) |
 | `DELETE` | `/api/v1/artifacts/{id}` | delete |
 | `GET` | `/api/v1/me` | the current user |
+| `GET`/`POST` | `/api/v1/tags` | my tags (name, description, number of artifacts) / create a tag `{name, description}` |
+| `PATCH`/`DELETE` | `/api/v1/tags/{name}` | change the name or the description / delete a tag |
 | `GET`/`POST`/`DELETE` | `/api/v1/tokens` | token management (web user interface only, not with a token) |
 
-Upload options (query or form fields): `title`, `visibility` (`private`/`users`/`public`),
+Upload options (query or form fields): `title`, `visibility` (`private`/`users`/`public`), `tags` (comma-separated; a new name creates a tag),
 `kind` (`site`/`files`/`auto`), `entry` (the entry file), `expires` (`24h`, `7d`, `never`),
 `unpack=1` (unpack an uploaded .zip/.tar.gz in a multipart request), `spa=1` (SPA mode: an unknown path
 without a file extension shows the entry file, for client-side routing).
@@ -130,6 +133,8 @@ API returns error messages in the language of the `Accept-Language` header.
 drop report.pdf                      # prints https://drop.example.com/v/<id>
 drop ./dist --name "Dashboard" --public
 drop ./dist --update <id>            # a new version; the link stays the same
+drop ./dist --tag report --tag 2026  # tags; a new name creates a tag
+drop tags · drop tag report "Weekly reports"
 drop ls · drop info <id> · drop set <id> --private · drop rm <id>
 ```
 

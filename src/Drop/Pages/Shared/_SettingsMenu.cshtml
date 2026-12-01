@@ -35,6 +35,17 @@
             </select>
         </form>
 
+        @if (CurrentUser.From(User)?.Id == a.OwnerId)
+        {
+            <h3>@T["Tags"]</h3>
+            <form method="post" asp-page="/Artifact" asp-page-handler="Tags" asp-route-slug="@a.Slug" class="tags-edit">
+                <input type="hidden" name="returnTo" value="@back">
+                <input name="tags" value="@string.Join(", ", a.Tags)" list="my-tags" autocomplete="off" placeholder="@T["for example report, 2026"]" aria-label="@T["Tags"]">
+                <button>@T["Save"]</button>
+            </form>
+            <partial name="_TagList" />
+        }
+
         @if (a.Kind == Kind.Site)
         {
             <h3>@T["Routing"]</h3>

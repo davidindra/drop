@@ -1,0 +1,49 @@
+@page "/tags"
+@model Drop.Pages.TagsModel
+@{
+    ViewData["Title"] = T["Tags"];
+}
+<h1>@T["Tags"]</h1>
+<p class="muted lead">@T["Tags sort your artifacts. Only you can see your tags. A description tells what a tag is for; Claude can read it and select a tag for a new artifact."]</p>
+
+<section class="card">
+    <h2>@T["New tag"]</h2>
+    <form method="post" asp-page-handler="Create" class="tag-form">
+        <input name="name" placeholder="@T["Name, for example report"]" maxlength="@TagNames.MaxLength" required aria-label="@T["Tag name"]">
+        <input name="description" placeholder="@T["Description (optional): what the tag is for"]" maxlength="500" aria-label="@T["Description"]">
+        <button class="primary">@T["Create the tag"]</button>
+    </form>
+</section>
+
+@if (Model.Tags.Count == 0)
+{
+    <div class="empty"><p>@T["You have no tags yet. Add tags at the upload, or create them here."]</p></div>
+}
+else
+{
+    <ul class="taglist">
+        @foreach (var t in Model.Tags)
+        {
+            <li>
+                <div class="taglist-main">
+                    <a class="tag" href="/?tag=@Uri.EscapeDataString(t.Name)">@t.Name</a>
+                    <span class="muted small">@T.Plural(t.Count, "{0} artifact", "{0} artifacts")</span>
+                    <p>@(string.IsNullOrEmpty(t.Description) ? T["(no description)"] : t.Description)</p>
+                </div>
+                <details class="taglist-edit">
+                    <summary class="icon-btn" title="@T["Edit"]" aria-label="@T["Edit"]">@Icons.Get("edit", 16)</summary>
+                    <form method="post" asp-page-handler="Update" class="tag-form">
+                        <input type="hidden" name="id" value="@t.Id">
+                        <input name="name" value="@t.Name" maxlength="@TagNames.MaxLength" required aria-label="@T["Tag name"]">
+                        <input name="description" value="@t.Description" maxlength="500" placeholder="@T["Description"]" aria-label="@T["Description"]">
+                        <button class="primary">@T["Save"]</button>
+                    </form>
+                    <form method="post" asp-page-handler="Delete" data-confirm="@T.Format("Delete the tag \"{0}\"? The artifacts stay; they only lose the tag.", t.Name)">
+                        <input type="hidden" name="id" value="@t.Id">
+                        <button class="link danger">@T["Delete the tag"]</button>
+                    </form>
+                </details>
+            </li>
+        }
+    </ul>
+}

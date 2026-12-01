@@ -398,6 +398,62 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Tags_are_private_to_the_owner_and_filter_the_list()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, alice) = await app.UserWithTokenAsync("alice");
+        var (_, bob) = await app.UserWithTokenAsync("bob");
+        var (_, admin) = await app.UserWithTokenAsync("root", admin: true);
+        var c = app.Client();
+
+        // a tag with a description, then uploads with tags (a new name creates a tag)
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/tags", alice,
+            JsonContent.Create(new { name = "report", description = "Weekly reports for the team" }))), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.Conflict, (await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/tags", alice,
+            JsonContent.Create(new { name = "REPORT" })))).StatusCode);
+        var r1 = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=users&tags=Report,2026", alice,
+            TestApp.Multipart(("a.txt", "a")))), HttpStatusCode.Created);
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?tag=2026", alice,
+            TestApp.Multipart(("b.txt", "b")))), HttpStatusCode.Created);
+        var slug = r1.GetProperty("id").GetString();
+        Assert.Equal(["2026", "report"], r1.GetProperty("tags").EnumerateArray().Select(x => x.GetString()).ToArray());
+
+        var tags = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, "/api/v1/tags", alice)), HttpStatusCode.OK);
+        var list = tags.GetProperty("tags").EnumerateArray().ToDictionary(x => x.GetProperty("name").GetString()!, x => x);
+        Assert.Equal(2, list["2026"].GetProperty("artifacts").GetInt32());
+        Assert.Equal("Weekly reports for the team", list["report"].GetProperty("description").GetString());
+
+        // filter: all tags must match
+        async Task<int> Count(string query, string token) =>
+            (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, "/api/v1/artifacts" + query, token)), HttpStatusCode.OK))
+                .GetProperty("artifacts").GetArrayLength();
+        Assert.Equal(2, await Count("?tag=2026", alice));
+        Assert.Equal(1, await Count("?tag=2026&tag=report", alice));
+
+        // each user has own tags: bob and the admin do not see the tags of alice
+        Assert.Equal(0, (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, "/api/v1/tags", bob)), HttpStatusCode.OK)).GetProperty("tags").GetArrayLength());
+        var seenByBob = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}", bob)), HttpStatusCode.OK);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, seenByBob.GetProperty("artifact").GetProperty("tags").ValueKind);
+        Assert.Equal(0, await Count("?tag=report&all=true", admin));
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.SendAsync(TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", admin,
+            JsonContent.Create(new { tags = new[] { "x" } })))).StatusCode);
+
+        // bob can have a tag with the same name
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/tags", bob, JsonContent.Create(new { name = "report" }))), HttpStatusCode.Created);
+
+        // change and delete
+        var patched = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, $"/api/v1/artifacts/{slug}", alice,
+            JsonContent.Create(new { tags = new[] { "report" } }))), HttpStatusCode.OK);
+        Assert.Equal(["report"], patched.GetProperty("tags").EnumerateArray().Select(x => x.GetString()).ToArray());
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Patch, "/api/v1/tags/report", alice,
+            JsonContent.Create(new { description = "Reports" }))), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(TestApp.Request(HttpMethod.Delete, "/api/v1/tags/report", alice))).StatusCode);
+        Assert.Equal(0, await Count("?tag=report", alice));
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/tags", alice,
+            JsonContent.Create(new { name = "a,b" })))).StatusCode);
+    }
+
+    [Fact]
     public async Task Quick_put_single_file_with_range()
     {
         await using var app = await TestApp.StartAsync();
@@ -646,6 +702,7 @@ public sealed class DropTests
         Assert.Contains("My artifacts", home);
         Assert.Contains(">admin<", home);
         Assert.Contains("API tokens", await c.GetStringAsync("/tokens"));
+        Assert.Contains("New tag", await c.GetStringAsync("/tags"));
 
         // the admin overview: only for admins
         var admin = await c.GetStringAsync("/admin");

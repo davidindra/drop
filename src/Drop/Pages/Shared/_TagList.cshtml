@@ -1,0 +1,12 @@
+@inject Store Store
+@* A datalist with the tags of the current user, for the autocomplete of tag inputs. *@
+@{
+    var me = CurrentUser.From(User);
+    var tags = me is null ? [] : await Store.ListTagsAsync(me.Id);
+}
+<datalist id="my-tags">
+    @foreach (var t in tags)
+    {
+        <option value="@t.Name">@t.Description</option>
+    }
+</datalist>

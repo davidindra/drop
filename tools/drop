@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # drop: upload a file or a directory (HTML site, report, image, PDF…) to drop and print the link.
 #
-#   drop <file|directory> [--name "…"] [--users|--public] [--expires 7d] [--entry index.html] [--spa]
+#   drop <file|directory> [--name "…"] [--users|--public] [--tag x]… [--expires 7d] [--entry index.html] [--spa]
 #   drop <file|directory> --update <id>     a new version; the link stays the same
 #   drop ls [search]                         my artifacts
 #   drop info <id>                           the details (files, versions) as JSON
-#   drop set <id> [--name …] [--public|--users|--private] [--expires 7d|never]
+#   drop set <id> [--name …] [--public|--users|--private] [--expires 7d|never] [--tags a,b]
 #   drop rm <id>                             delete
+#   drop tags                                my tags with their descriptions
+#   drop tag <name> [description]            create a tag, or change its description
 #
 # A directory with index.html (or one .html file) becomes a site; all other uploads become files.
 # The default visibility is only me; --users gives access to signed-in users, --public to all persons with the link.
@@ -21,7 +23,7 @@ SERVER="${DROP_SERVER:-https://drop.davidindra.cz}"
 SERVER="${SERVER%/}"
 API="$SERVER/api/v1"
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^set -e/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; }
 die() { echo "drop: $*" >&2; exit 1; }
 
 token() {
@@ -74,6 +76,8 @@ parse_opts() {
       --entry) add entry "$2"; shift 2 ;;
       --kind) add kind "$2"; shift 2 ;;
       --spa) add spa 1; shift ;;
+      --tag) add tag "$2"; shift 2 ;;
+      --tags) add tags "$2"; shift 2 ;;
       --update) UPDATE="$2"; shift 2 ;;
       --json) JSON=1; shift ;;
       -h|--help) usage; exit 0 ;;
@@ -113,12 +117,33 @@ while i < len(args):
     elif a == "--visibility": body["visibility"] = args[i + 1]; i += 2
     elif a == "--expires": body["expires"] = args[i + 1]; i += 2
     elif a == "--entry": body["entry"] = args[i + 1]; i += 2
+    elif a == "--tags": body["tags"] = [t.strip() for t in args[i + 1].split(",") if t.strip()]; i += 2
     else: sys.exit("drop: unknown option " + a)
 print(json.dumps(body))
 EOF
 )
     res=$(call -X PATCH -H 'Content-Type: application/json' --data "$body" "$API/artifacts/$id")
     printf '%s' "$res" | show ;;
+
+  tags)
+    res=$(call "$API/tags")
+    printf '%s' "$res" | python3 -c '
+import sys, json
+for t in json.load(sys.stdin)["tags"]:
+    print("%-20s %3d  %s" % (t["name"], t["artifacts"], t["description"]))' ;;
+
+  tag)
+    [ $# -ge 2 ] || die "usage: drop tag <name> [description]"
+    body=$(python3 -c 'import sys, json; print(json.dumps({"name": sys.argv[1], "description": " ".join(sys.argv[2:])}))' "${@:2}")
+    name=$(urlenc "$2")
+    out=$(mktemp)
+    code=$(curl -sS -o "$out" -w '%{http_code}' -H "Authorization: Bearer $(token)" -H 'Content-Type: application/json' --data "$body" "$API/tags")
+    if [ "$code" = 409 ]; then
+      [ $# -ge 3 ] && call -X PATCH -H 'Content-Type: application/json' --data "$body" "$API/tags/$name" >/dev/null
+      echo "updated: $2"
+    elif [ "$code" -lt 300 ]; then echo "created: $2"
+    else die "$(python3 -c 'import sys,json; print(json.load(open(sys.argv[1])).get("error",""))' "$out" 2>/dev/null || echo "HTTP $code")"; fi
+    rm -f "$out" ;;
 
   rm)
     [ $# -ge 2 ] || die "usage: drop rm <id>"

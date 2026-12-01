@@ -13,6 +13,9 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
     public IReadOnlyList<FileRow> Files { get; private set; } = [];
     public IReadOnlyList<VersionRow> Versions { get; private set; } = [];
     public bool CanManage { get; private set; }
+
+    /// <summary>Only the owner can see and change the tags (also not an admin).</summary>
+    public bool IsOwner { get; private set; }
     public string ContentUrl { get; private set; } = "";
     public string ViewerUrl { get; private set; } = "";
     public FrameInfo? Frame { get; private set; }
@@ -30,6 +33,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
 
         A = a;
         CanManage = Access.CanManage(me, a);
+        IsOwner = me.Id == a.OwnerId;
         ContentUrl = urls.Root(a.Slug);
         ViewerUrl = urls.Viewer(a.Slug);
         FileUrl = a.FileCount == 1 && a.EntryPath is not null ? urls.File(a.Slug, a.EntryPath) : null;
@@ -57,6 +61,14 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         var a = await DropApi.LoadManageableAsync(store, slug, me);
         await service.RestoreVersionAsync(me, a, number);
         return Redirect($"/a/{slug}?restored={number}");
+    }
+
+    public async Task<IActionResult> OnPostTagsAsync(string slug, string? tags, string? returnTo)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await DropApi.LoadManageableAsync(store, slug, me);
+        await DropApi.ApplyPatchAsync(store, me, a, new PatchArtifactRequest(null, null, null, null, null, Tags: [tags ?? ""]));
+        return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(string slug)
