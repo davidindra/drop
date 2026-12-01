@@ -37,6 +37,21 @@ pre { background: var(--soft); border-radius: 8px; padding: .7rem .9rem; overflo
 .top nav a:hover { color: var(--text); text-decoration: none; background: var(--soft); }
 .top nav a.active { color: var(--text); background: var(--soft); font-weight: 600; }
 .me { margin-left: auto; display: flex; align-items: center; gap: .9rem; color: var(--muted); }
+.userbtn { display: flex; align-items: center; gap: .5rem; padding: .2rem .55rem .2rem .2rem; border-radius: 999px; color: var(--muted); }
+.userbtn:hover { background: var(--soft); color: var(--text); }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
+.userbtn-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usermenu .menu-panel { width: min(240px, 92vw); color: var(--text); }
+.usermenu .who { margin: 0 0 .2rem; display: flex; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  /* Two lines: the logo and the account menu, then the navigation. The navigation scrolls if it is too wide. */
+  .top-in { gap: .5rem 1rem; padding: .5rem 1rem; }
+  .top nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -.4rem; }
+  .top nav::-webkit-scrollbar { display: none; }
+  .top nav a { white-space: nowrap; flex: none; }
+  .userbtn-name { display: none; }
+  .userbtn { padding: .2rem; }
+}
 .devbar { background: var(--warn-soft); color: var(--warn); text-align: center; padding: .25rem; font-size: .82rem; }
 
 /* controls */
@@ -129,8 +144,8 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .list-head h2 { margin: 0; font-size: 1.15rem; }
 .search { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
 .search input { width: 15rem; }
-.seg { display: inline-flex; padding: 3px; background: var(--soft); border-radius: 9px; gap: 2px; }
-.seg a { padding: .35rem .8rem; border-radius: 7px; color: var(--muted); font-size: .9rem; }
+.seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 3px; background: var(--soft); border-radius: 9px; gap: 2px; }
+.seg a { padding: .35rem .8rem; border-radius: 7px; color: var(--muted); font-size: .9rem; white-space: nowrap; flex: none; }
 .seg a:hover { color: var(--text); text-decoration: none; }
 .seg a.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; border: 1px dashed var(--line); border-radius: var(--radius); }
