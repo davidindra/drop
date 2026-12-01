@@ -6,6 +6,8 @@ COPY src/Drop/Drop.csproj src/Drop/
 # make the image approximately 30 times larger.
 RUN dotnet restore src/Drop/Drop.csproj -r linux-x64
 COPY src/Drop/ src/Drop/
+# The application embeds the drop command (GET /cli/drop).
+COPY tools/drop tools/drop
 # The image has no .git directory: CI gives the commit for the version shown in the footer.
 ARG SOURCE_REVISION=""
 RUN dotnet publish src/Drop/Drop.csproj -c Release -r linux-x64 --self-contained false -o /app --no-restore /p:UseAppHost=false \
