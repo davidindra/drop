@@ -25,7 +25,21 @@ else if (Request.Query.ContainsKey("updated"))
 <div class="art-head">
     <span class="art-ic">@Icons.Get(a.Kind == Kind.Site ? "web" : a.FileCount == 1 ? "file" : "files", 26)</span>
     <div class="art-title">
-        <h1>@a.Title</h1>
+        <h1 class="title-line" data-title>
+            <span>@a.Title</span>
+            @if (Model.CanManage)
+            {
+                <button type="button" class="icon-btn" data-rename title="Přejmenovat" aria-label="Přejmenovat">@Icons.Get("edit", 18)</button>
+            }
+        </h1>
+        @if (Model.CanManage)
+        {
+            <form method="post" asp-page-handler="Settings" class="rename-form" data-rename-form hidden>
+                <input name="title" value="@a.Title" maxlength="200" required aria-label="Nový název">
+                <button class="primary">Uložit</button>
+                <button type="button" class="link" data-rename-cancel>Zrušit</button>
+            </form>
+        }
         <p class="muted">@kindLabel · @a.FileCount @(a.FileCount == 1 ? "soubor" : a.FileCount < 5 ? "soubory" : "souborů") · @Format.Size(a.TotalSize ?? 0)
             · nahrál(a) @a.OwnerName <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time>
             @if (a.VersionNumber > 1) { <text> · verze @a.VersionNumber</text> }</p>
@@ -77,13 +91,6 @@ else if (Request.Query.ContainsKey("updated"))
             </select>
         </form>
 
-        <details class="rename">
-            <summary>@Icons.Get("edit", 16) Přejmenovat</summary>
-            <form method="post" asp-page-handler="Settings" class="row">
-                <input name="title" value="@a.Title" maxlength="200" required aria-label="Název">
-                <button class="primary">Uložit název</button>
-            </form>
-        </details>
     </section>
 
     <section class="card">

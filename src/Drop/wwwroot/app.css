@@ -129,6 +129,10 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .list-head h2 { margin: 0; font-size: 1.15rem; }
 .search { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
 .search input { width: 15rem; }
+.seg { display: inline-flex; padding: 3px; background: var(--soft); border-radius: 9px; gap: 2px; }
+.seg a { padding: .35rem .8rem; border-radius: 7px; color: var(--muted); font-size: .9rem; }
+.seg a:hover { color: var(--text); text-decoration: none; }
+.seg a.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; border: 1px dashed var(--line); border-radius: var(--radius); }
 .items { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .item { display: flex; align-items: center; gap: .8rem; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
@@ -156,9 +160,11 @@ details.card[open] > summary { margin-bottom: .8rem; }
 .share-who { display: flex; align-items: center; gap: .35rem; margin: .6rem 0 0; flex-wrap: wrap; }
 .copyrow { display: flex; gap: .5rem; flex-wrap: wrap; }
 .copyrow input { flex: 1 1 18rem; font-family: ui-monospace, Menlo, monospace; font-size: .88em; }
-.rename { margin-top: 1.2rem; }
-.rename summary { cursor: pointer; color: var(--accent); display: inline-flex; align-items: center; gap: .3rem; }
-.rename form { margin-top: .6rem; }
+.title-line { display: flex; align-items: center; gap: .3rem; }
+.title-line .icon-btn { opacity: .55; }
+.title-line:hover .icon-btn, .title-line .icon-btn:focus-visible { opacity: 1; }
+.rename-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .1rem 0 .4rem; }
+.rename-form input { flex: 1 1 16rem; font-size: 1.2rem; font-weight: 600; }
 .files { list-style: none; margin: 0; padding: 0; }
 .files li { display: flex; align-items: baseline; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .files li:last-child { border-bottom: none; }

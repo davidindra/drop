@@ -44,6 +44,21 @@
     c.addEventListener("change", () => { if (c.value !== "") c.form.requestSubmit(); });
   }
 
+  // Přejmenování: tužka za názvem přepne nadpis na formulář.
+  const renameForm = document.querySelector("[data-rename-form]");
+  if (renameForm) {
+    const title = document.querySelector("[data-title]");
+    const input = renameForm.querySelector("input[name=title]");
+    const toggle = (edit) => {
+      title.hidden = edit;
+      renameForm.hidden = !edit;
+      if (edit) { input.focus(); input.select(); } else { input.value = input.defaultValue; }
+    };
+    document.querySelector("[data-rename]").addEventListener("click", () => toggle(true));
+    renameForm.querySelector("[data-rename-cancel]").addEventListener("click", () => toggle(false));
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
+  }
+
   // Nahrávání.
   const uploaders = [...document.querySelectorAll("form.uploader")];
   uploaders.forEach(setupUploader);

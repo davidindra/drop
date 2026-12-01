@@ -19,13 +19,20 @@ else
 
     <div class="list-head">
         <h2>@(Model.All ? "Všechny artefakty" : "Moje artefakty")</h2>
-        <form method="get" class="search">
-            <input type="search" name="q" value="@Model.Q" placeholder="Hledat podle názvu…" aria-label="Hledat">
+        <div class="search">
             @if (Model.Me.IsAdmin)
             {
-                <label class="check"><input type="checkbox" name="all" value="true" checked="@Model.All" data-autosubmit="1"> i ostatních uživatelů</label>
+                var q = string.IsNullOrEmpty(Model.Q) ? "" : "q=" + Uri.EscapeDataString(Model.Q);
+                <nav class="seg" aria-label="Čí artefakty">
+                    <a href="/@(q.Length > 0 ? "?" + q : "")" class="@(Model.All ? "" : "on")" aria-current="@(Model.All ? null : "page")">Moje</a>
+                    <a href="/?all=true@(q.Length > 0 ? "&" + q : "")" class="@(Model.All ? "on" : "")" aria-current="@(Model.All ? "page" : null)">Všech uživatelů</a>
+                </nav>
             }
-        </form>
+            <form method="get">
+                @if (Model.All) { <input type="hidden" name="all" value="true"> }
+                <input type="search" name="q" value="@Model.Q" placeholder="Hledat podle názvu…" aria-label="Hledat">
+            </form>
+        </div>
     </div>
     @if (Model.Artifacts.Count == 0)
     {
