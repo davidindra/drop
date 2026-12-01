@@ -23,6 +23,32 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 
 The scope and the status are in [`docs/PLAN.md`](docs/PLAN.md).
 
+## Comparison
+
+drop is between a file host and an artifact platform. The table compares it with two similar
+self-hosted projects (status 2026-12, from their README files).
+
+| | drop | [Zipline](https://github.com/diced/zipline) | [Artifact Server](https://github.com/plannotator/artifact-server) |
+|---|---|---|---|
+| Main purpose | share files and HTML sites, also from agents | ShareX upload server: screenshots, files, short links | publish, review and comment on the artifacts of a team and its agents |
+| HTML site with assets (CSS, JS, relative paths) | yes, on an isolated content domain | no (single files) | yes, on an isolated content domain |
+| Gallery, players, text and Markdown previews | yes | yes (embeds, video thumbnails) | images and video |
+| Versions with the same link | yes | no | yes |
+| Comments and review | no | no | yes |
+| Visibility | only me, signed-in users, public | public links, password protection | private team, share links |
+| Sign-in | OpenID Connect, or one local user | local users, OAuth2, 2FA, passkeys, invites | loopback owner (local), team sign-in (server) |
+| API tokens, CLI | yes | yes (ShareX, API) | yes |
+| MCP server for agents | yes | no | yes (and an Agent Skill) |
+| Tags, folders | tags with descriptions | tags, folders | projects |
+| Quotas, URL shortener, webhooks | no | yes | no |
+| Stack | .NET 10, SQLite, files on disk | Node.js, PostgreSQL, disk or S3 | Node.js, SQLite or PostgreSQL, disk or S3/R2 |
+| Deployment | one container | container and PostgreSQL | local, Compose, Kubernetes, Cloudflare, AWS, Google Cloud |
+| License | not set yet | MIT | AGPL-3.0 |
+
+Select drop if you want one small container that shares files and full HTML sites with a link, with
+SSO and an MCP server, but without team review. Select Zipline for screenshots and a ShareX
+workflow. Select Artifact Server if a team reviews and comments on the artifacts of its agents.
+
 ## How it works
 
 Uploaded HTML must not run on the origin of the application. Else it can call the API with the
