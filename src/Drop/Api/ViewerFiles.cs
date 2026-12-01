@@ -21,6 +21,7 @@ public static class ViewerFiles
     {
         app.MapGet("/v/{slug}/f/{**path}", FileAsync).AllowAnonymous();
         app.MapGet("/v/{slug}/zip", ZipAsync).AllowAnonymous();
+        app.MapGet("/v/{slug}/t/{**path}", ThumbnailAsync).AllowAnonymous();
     }
 
     private static async Task<ArtifactRow?> LoadAsync(HttpContext ctx, Store store, string slug)
@@ -49,6 +50,27 @@ public static class ViewerFiles
 
         return Results.File(blobs.PathFor(file.BlobSha256), inline ? file.ContentType : file.ContentType.Split(';')[0],
             entityTag: new EntityTagHeaderValue($"\"{file.BlobSha256}\""), enableRangeProcessing: true);
+    }
+
+    /// <summary>A small preview of an image for the gallery. If no preview is necessary, redirect to the original.</summary>
+    private static async Task<IResult> ThumbnailAsync(HttpContext ctx, string slug, string path, Store store, Thumbnails thumbnails)
+    {
+        var a = await LoadAsync(ctx, store, slug);
+        var file = a is null ? null : await store.GetFileAsync(a.CurrentVersionId!, path);
+        if (file is null || FileKinds.Of(file.ContentType, file.Path) != FileCategory.Image)
+        {
+            return Results.NotFound();
+        }
+
+        var thumb = await thumbnails.GetAsync(file, ctx.RequestAborted);
+        if (thumb is null)
+        {
+            return Results.Redirect($"/v/{slug}/f/{ContentUrls.EscapePath(file.Path)}");
+        }
+
+        ctx.Response.Headers.ContentSecurityPolicy = Csp;
+        ctx.Response.Headers.CacheControl = a!.Visibility == Visibility.Public ? "no-cache" : "private, no-cache";
+        return Results.File(thumb, "image/webp", entityTag: new EntityTagHeaderValue($"\"{file.BlobSha256}-t\""));
     }
 
     private static async Task<IResult> ZipAsync(HttpContext ctx, string slug, Store store, BlobStore blobs)

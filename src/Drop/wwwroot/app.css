@@ -274,3 +274,17 @@ body.viewer-files .vbar { position: sticky; top: 0; z-index: 10; }
 .lang a { color: var(--muted); padding: .1rem .35rem; border-radius: 5px; }
 .lang a.on { color: var(--text); background: var(--soft); font-weight: 600; }
 .lang a:hover { text-decoration: none; color: var(--text); }
+
+/* rendered Markdown in the "files" viewer */
+.markdown { border-top: 1px solid var(--line); padding: .4rem 1.2rem 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.markdown h1, .markdown h2, .markdown h3 { margin: 1.2rem 0 .5rem; line-height: 1.3; }
+.markdown h1 { font-size: 1.5rem; } .markdown h2 { font-size: 1.25rem; } .markdown h3 { font-size: 1.08rem; }
+.markdown img { max-width: 100%; border-radius: 6px; }
+.markdown pre { background: var(--soft); border-radius: 8px; padding: .7rem .9rem; overflow-x: auto; white-space: pre; }
+.markdown code { background: var(--soft); padding: .1rem .3rem; border-radius: 4px; }
+.markdown pre code { background: none; padding: 0; }
+.markdown blockquote { margin: .8rem 0; padding: .2rem 1rem; border-left: 3px solid var(--line); color: var(--muted); }
+.markdown table { border-collapse: collapse; margin: .8rem 0; display: block; overflow-x: auto; }
+.markdown th, .markdown td { border: 1px solid var(--line); padding: .35rem .6rem; }
+.markdown th { background: var(--soft); }
+.markdown ul.contains-task-list { list-style: none; padding-left: 1.2rem; }

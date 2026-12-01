@@ -54,7 +54,8 @@ else
     var images = files.Where(f => f.Category == FileCategory.Image).ToList();
     var videos = files.Where(f => f.Category == FileCategory.Video).ToList();
     var audios = files.Where(f => f.Category == FileCategory.Audio).ToList();
-    var texts = files.Where(f => f.Category == FileCategory.Text).ToList();
+    // Markdown files (often a README) come first and are expanded.
+    var texts = files.Where(f => f.Category == FileCategory.Text).OrderBy(f => f.Html is null).ToList();
     var docs = files.Where(f => f.Category is FileCategory.Pdf or FileCategory.Other).ToList();
     var single = files.Count == 1;
     <main class="vfiles@(single ? " single" : "")">
@@ -81,7 +82,7 @@ else
                     @foreach (var img in images)
                     {
                         <a class="tile" href="@img.Url" data-lightbox data-name="@img.Name" data-download="@img.DownloadUrl" title="@img.Path">
-                            <img src="@img.Url" alt="@img.Name" loading="lazy">
+                            <img src="@img.ThumbnailUrl" alt="@img.Name" loading="lazy">
                             <span class="tile-name">@img.Name</span>
                         </a>
                     }
@@ -128,10 +129,17 @@ else
                 @if (!single) { <h2>@T["Texts"] <span class="muted">(@texts.Count)</span></h2> }
                 @foreach (var t in texts)
                 {
-                    <details class="textfile" open="@(single || texts.Count == 1)">
+                    <details class="textfile" open="@(single || texts.Count == 1 || t.Html is not null)">
                         <summary><span>@Icons.Get("file", 16) @t.Path</span><span class="muted small">@T.Size(t.Size)</span>
                             <a class="icon-btn" href="@t.DownloadUrl" title="@T["Download"]">@Icons.Get("download", 16)</a></summary>
-                        <pre>@t.Text</pre>
+                        @if (t.Html is not null)
+                        {
+                            <div class="markdown">@Html.Raw(t.Html)</div>
+                        }
+                        else
+                        {
+                            <pre>@t.Text</pre>
+                        }
                         @if (t.Truncated) { <p class="muted small">@T["Only the start of the file is shown."] <a href="@t.DownloadUrl">@T["Download the full file"]</a></p> }
                     </details>
                 }

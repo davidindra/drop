@@ -181,6 +181,67 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Gallery_uses_small_previews_for_large_images()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+
+        static byte[] Png(int w, int h)
+        {
+            using var bmp = new SkiaSharp.SKBitmap(w, h);
+            using (var canvas = new SkiaSharp.SKCanvas(bmp))
+            {
+                canvas.Clear(SkiaSharp.SKColors.SteelBlue);
+            }
+
+            using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+            return img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90).ToArray();
+        }
+
+        var m = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(Png(2000, 1000)), "files", "big.png" },
+            { new ByteArrayContent(Png(300, 200)), "files", "small.png" },
+        };
+        var slug = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t, m)), HttpStatusCode.Created))
+            .GetProperty("id").GetString();
+
+        var html = await c.GetStringAsync($"/v/{slug}");
+        Assert.Contains($"src=\"/v/{slug}/t/big.png\"", html);
+        Assert.Contains($"href=\"/v/{slug}/f/big.png\"", html); // the lightbox uses the original
+
+        var thumb = await c.GetAsync($"/v/{slug}/t/big.png");
+        Assert.Equal(HttpStatusCode.OK, thumb.StatusCode);
+        Assert.Equal("image/webp", thumb.Content.Headers.ContentType!.MediaType);
+        using var decoded = SkiaSharp.SKBitmap.Decode(await thumb.Content.ReadAsByteArrayAsync());
+        Assert.Equal(Content.Thumbnails.MaxSize, decoded.Width);
+        Assert.Equal(Content.Thumbnails.MaxSize / 2, decoded.Height);
+
+        var small = await c.GetAsync($"/v/{slug}/t/small.png");
+        Assert.Equal(HttpStatusCode.Redirect, small.StatusCode);
+        Assert.Equal($"/v/{slug}/f/small.png", small.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public void Markdown_is_rendered_without_active_content()
+    {
+        var html = Content.MarkdownView.ToHtml(
+            "# Title\n\n<script>alert(1)</script>\n\n[x](javascript:alert(1)) [web](https://example.com) [doc](other.md)\n\n" +
+            "![pic](img/a.png) ![remote](https://example.com/a.png) [out](../../etc/passwd)\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+            "abc", "docs/readme.md");
+        Assert.Contains("<h1 id=\"title\">Title</h1>", html);
+        Assert.DoesNotContain("<script>", html);
+        Assert.DoesNotContain("javascript:", html);
+        Assert.Contains("href=\"https://example.com\"", html);
+        Assert.Contains("href=\"/v/abc?p=%2Fdocs%2Fother.md\"", html);
+        Assert.Contains("src=\"/v/abc/f/docs/img/a.png\"", html);
+        Assert.DoesNotContain("src=\"https://example.com/a.png\"", html);
+        Assert.DoesNotContain("passwd", html.Split("href=").Skip(1).Select(h => h.Split('"')[1]).Aggregate("", (x, y) => x + y));
+        Assert.Contains("<table>", html);
+    }
+
+    [Fact]
     public async Task Viewer_requires_login_for_private()
     {
         await using var app = await TestApp.StartAsync();

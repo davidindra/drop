@@ -212,8 +212,11 @@ docs/                PLAN.md, screenshots/
   audio, text previews, PDF files alone, download of one file or of all files as a zip
   (`/v/<id>/zip`).
 - ✅ The user interface in English and Czech (`cs.json`), with the language switch.
-- **Smaller image previews** in the gallery (today the full resolution).
-- **Rendered Markdown** and source code with syntax highlighting in the "files" viewer.
+- ✅ Smaller image previews in the gallery: WebP, 640 px maximum, made at the first request with
+  SkiaSharp (MIT), EXIF orientation applied, cache in `data/thumbs`; the lightbox uses the original.
+- ✅ Rendered Markdown in the "files" viewer (Markdig, raw HTML disabled, only safe link schemes,
+  relative links and images point to the artifact files).
+- **Syntax highlighting** for source code in the "files" viewer.
 - **MCP endpoint** `/mcp` (Streamable HTTP, bearer token): `publish`, `update`, `list`, `get`,
   `set_visibility`, `delete`; registration in Claude Code.
 - **Cleanup:** remove expired and deleted artifacts after a period, and the blobs that no file uses.

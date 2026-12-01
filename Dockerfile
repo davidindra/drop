@@ -2,9 +2,11 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY src/Drop/Drop.csproj src/Drop/
-RUN dotnet restore src/Drop/Drop.csproj
+# Publish for linux-x64 only: else the native libraries (SQLite, SkiaSharp) of all platforms
+# make the image approximately 30 times larger.
+RUN dotnet restore src/Drop/Drop.csproj -r linux-x64
 COPY src/Drop/ src/Drop/
-RUN dotnet publish src/Drop/Drop.csproj -c Release -o /app --no-restore /p:UseAppHost=false \
+RUN dotnet publish src/Drop/Drop.csproj -c Release -r linux-x64 --self-contained false -o /app --no-restore /p:UseAppHost=false \
  && mkdir -p /data-empty
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled

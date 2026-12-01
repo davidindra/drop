@@ -88,14 +88,18 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
             truncated = f.Size > TextPreviewBytes;
         }
 
+        var html = text is not null && MarkdownView.IsMarkdown(f.Path) ? MarkdownView.ToHtml(text, slug, f.Path) : null;
         return new ViewFile(f.Path, f.Size, f.ContentType.Split(';')[0], cat, url, url + "?download=1",
-            urls.Viewer(slug, "/" + ContentUrls.EscapePath(f.Path)), text, truncated);
+            urls.Viewer(slug, "/" + ContentUrls.EscapePath(f.Path)), text, truncated, html,
+            $"/v/{slug}/t/{ContentUrls.EscapePath(f.Path)}");
     }
 }
 
 /// <param name="ViewerUrl">The file alone in the viewer (an iframe with the content), for example for a PDF.</param>
+/// <param name="Html">The rendered Markdown, or null for other text.</param>
+/// <param name="ThumbnailUrl">A small preview for the gallery (images only).</param>
 public sealed record ViewFile(string Path, long Size, string ContentType, FileCategory Category, string Url, string DownloadUrl,
-    string ViewerUrl, string? Text, bool Truncated)
+    string ViewerUrl, string? Text, bool Truncated, string? Html, string ThumbnailUrl)
 {
     public string Name => System.IO.Path.GetFileName(Path);
 }
