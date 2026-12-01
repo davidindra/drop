@@ -68,6 +68,7 @@ All settings are environment variables:
 | `DROP_MAX_UNPACKED` | `2GB` | maximum size after an archive is unpacked |
 | `DROP_MAX_FILES` | `10000` | maximum number of files in an artifact |
 | `DROP_DEFAULT_EXPIRY` | – | default expiry (`7d`, `24h`…); empty = no expiry |
+| `DROP_PURGE_AFTER` | `30d` | the maintenance job (each hour) removes deleted and expired artifacts after this time, then the unused files |
 
 Set exactly one sign-in method: OIDC, `DROP_USER` with `DROP_PASSWORD`, or `DROP_DEV_AUTH=true`. The application does not start without one.
 

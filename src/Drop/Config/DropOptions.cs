@@ -39,6 +39,9 @@ public sealed class DropOptions
     public long MaxUnpackedBytes { get; init; } = 2L * 1024 * 1024 * 1024;
     public int MaxFiles { get; init; } = 10_000;
     public TimeSpan? DefaultExpiry { get; init; }
+
+    /// <summary>The time after a delete or an expiry, until the maintenance job removes the data.</summary>
+    public TimeSpan PurgeAfter { get; init; } = TimeSpan.FromDays(30);
     public bool DevAuth { get; init; }
     public OidcSettings? Oidc { get; init; }
     public LocalUser? Local { get; init; }
@@ -165,6 +168,9 @@ public sealed class DropOptions
             DefaultExpiry = string.IsNullOrEmpty(Get(c, "DROP_DEFAULT_EXPIRY"))
                 ? null
                 : ParseDuration(Get(c, "DROP_DEFAULT_EXPIRY")!) ?? throw new InvalidOperationException("DROP_DEFAULT_EXPIRY: the duration is not valid (for example 7d, 24h)."),
+            PurgeAfter = Get(c, "DROP_PURGE_AFTER") is { } purge
+                ? ParseDuration(purge) ?? throw new InvalidOperationException("DROP_PURGE_AFTER: the duration is not valid (for example 30d).")
+                : TimeSpan.FromDays(30),
             DevAuth = devAuth,
             Oidc = oidc,
             Local = local,

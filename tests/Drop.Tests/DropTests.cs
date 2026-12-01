@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
@@ -549,6 +550,40 @@ public sealed class DropTests
         }
 
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(a.GetProperty("contentUrl").GetString())).StatusCode);
+    }
+
+    [Fact]
+    public async Task Maintenance_purges_deleted_artifacts_and_unused_blobs()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var keep = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(("keep.txt", "keep")))), HttpStatusCode.Created);
+        var gone = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t, TestApp.Multipart(("gone.txt", "gone")))), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(TestApp.Request(HttpMethod.Delete, $"/api/v1/artifacts/{gone.GetProperty("id").GetString()}", t))).StatusCode);
+
+        var store = app.Services.GetRequiredService<Data.Store>();
+        var blobs = app.Services.GetRequiredService<Storage.BlobStore>();
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("gone")));
+        var keepSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("keep")));
+        await using (var conn = await store.OpenAsync())
+        {
+            var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE artifacts SET deleted_at = 1 WHERE deleted_at IS NOT NULL";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // the blob is new: the grace time keeps it; make it old
+        File.SetLastWriteTimeUtc(blobs.PathFor(sha), DateTime.UtcNow.AddDays(-1));
+        File.SetLastWriteTimeUtc(blobs.PathFor(keepSha), DateTime.UtcNow.AddDays(-1));
+
+        var result = await app.Services.GetRequiredService<Storage.Maintenance>().RunAsync();
+        Assert.Equal(1, result.PurgedArtifacts);
+        Assert.Equal(1, result.DeletedBlobs);
+        Assert.False(File.Exists(blobs.PathFor(sha)));
+        Assert.True(File.Exists(blobs.PathFor(keepSha)));
+        Assert.Null(await store.GetArtifactBySlugAsync(gone.GetProperty("id").GetString()!));
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{keep.GetProperty("id").GetString()}", t))).StatusCode);
     }
 
     [Fact]

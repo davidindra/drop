@@ -44,6 +44,8 @@ public static class DropApp
         services.AddSingleton<ContentAuth>();
         services.AddSingleton<ContentFrame>();
         services.AddSingleton<Thumbnails>();
+        services.AddSingleton<Maintenance>();
+        services.AddHostedService(sp => sp.GetRequiredService<Maintenance>());
         services.AddSingleton<ContentHandler>();
 
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = options.MaxUploadBytes + 1024 * 1024);

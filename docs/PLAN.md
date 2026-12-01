@@ -219,7 +219,8 @@ docs/                PLAN.md, screenshots/
 - **Syntax highlighting** for source code in the "files" viewer.
 - **MCP endpoint** `/mcp` (Streamable HTTP, bearer token): `publish`, `update`, `list`, `get`,
   `set_visibility`, `delete`; registration in Claude Code.
-- **Cleanup:** remove expired and deleted artifacts after a period, and the blobs that no file uses.
+- ✅ Cleanup: a job each hour removes deleted and expired artifacts after `DROP_PURGE_AFTER` (30 days),
+  then the blobs and previews that no file uses, and old temporary files.
 - **Older versions:** show a specified version and restore it.
 - ✅ SPA mode: an unknown path without a file extension shows the entry file (`spa=1`).
 - **Admin overview:** users, number of artifacts, disk usage.
