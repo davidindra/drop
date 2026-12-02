@@ -44,11 +44,14 @@
                         <span class="userbtn-name">@me.Name</span>
                     </summary>
                     <div class="menu-panel">
-                        <p class="who"><strong>@me.Name</strong>@if (me.IsAdmin) { <span class="badge">@T["admin"]</span> }</p>
-                        <h3>@T["Language"]</h3>
-                        <partial name="_LangSwitch" model="here" />
+                        <div class="who">
+                            <span class="avatar" aria-hidden="true">@(string.IsNullOrEmpty(me.Name) ? "?" : char.ToUpperInvariant(me.Name[0]).ToString())</span>
+                            <span class="who-name"><strong>@me.Name</strong>@if (me.IsAdmin) { <span class="badge">@T["admin"]</span> }</span>
+                        </div>
                         <div class="menu-sep"></div>
-                        <form method="post" action="/logout"><button class="menu-item">@T["Sign out"]</button></form>
+                        <div class="menu-row"><span class="menu-label">@Icons.Get("globe") @T["Language"]</span><partial name="_LangSwitch" model="here" /></div>
+                        <div class="menu-sep"></div>
+                        <form method="post" action="/logout"><button class="menu-item">@Icons.Get("logout") @T["Sign out"]</button></form>
                     </div>
                 </details>
             }
