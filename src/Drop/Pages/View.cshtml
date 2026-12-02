@@ -12,6 +12,10 @@
     <title>@a.Title · drop</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    @if (Model.OpenGraph is { } og)
+    {
+        <partial name="_OpenGraph" model="og" />
+    }
     @if (Model.Files.Any(f => f.Code is not null || f.Preview?.Class == "nb"))
     {
         <link rel="stylesheet" href="/highlight.css">

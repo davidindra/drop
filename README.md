@@ -7,6 +7,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - A site with its assets (CSS, JS, images, relative paths) runs as a normal site.
 - Visibility: **only me** (default), **signed-in users** or **public**.
 - Share links for persons without an account, also for a private artifact. A link can have a password and an expiry, and you can revoke it.
+- Link previews in chat applications (Open Graph): the title, the size, the owner and the first image, for public artifacts and share links.
 - A new version of the content keeps the same link. Older versions can be shown and restored.
 - Full-text search in the titles and in the content (text files, HTML, Markdown, Jupyter notebooks).
 - Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
@@ -78,6 +79,12 @@ content then sets a cookie that is valid only for that artifact. The viewer `/v/
 directly into the iframe URL. An API client can get the content directly with
 `Authorization: Bearer`. The API response contains `url` (the viewer), `contentUrl` (the content
 root) and, for one file, `fileUrl`.
+
+**Link previews.** A public viewer page has Open Graph tags. A preview robot (WhatsApp, Slack,
+Telegram, Discord and others, found by the `User-Agent`) that opens a share link gets a page with the
+tags, but drop does not open the link for it. Thus the robot does not use the link and does not count
+as a view. A link with a password gives only "Protected link", without the title and the image.
+The image of a share link comes from `/s/<token>/image`.
 
 **Search.** An SQLite FTS5 index contains the text of the current version of each artifact: text
 files, HTML without scripts, styles and tags, and the cells of Jupyter notebooks. The search

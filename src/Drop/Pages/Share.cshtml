@@ -1,13 +1,17 @@
 @page "/s/{token}"
 @model Drop.Pages.ShareModel
 @{
-    ViewData["Title"] = Model.Invalid ? T["The link does not work"] : T["Protected link"];
+    ViewData["Title"] = Model.Invalid ? T["The link does not work"] : Model.PreviewTitle ?? T["Protected link"];
 }
 <section class="narrow">
     @if (Model.Invalid)
     {
         <h1>@T["The link does not work"]</h1>
         <p>@T["The link is not correct, or it has expired, or the owner revoked it. Ask the person who sent it for a new link."]</p>
+    }
+    else if (Model.ForBot)
+    {
+        <h1>@(Model.PreviewTitle ?? T["Protected link"])</h1>
     }
     else
     {

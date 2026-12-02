@@ -739,6 +739,57 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Link_previews_for_chat_applications()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        var m = new MultipartFormDataContent { { new ByteArrayContent(png), "files", "photo.png" } };
+        var pub = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public&title=Holiday", t, m)),
+            HttpStatusCode.Created)).GetProperty("id").GetString();
+        var html = await c.GetStringAsync($"/v/{pub}");
+        Assert.Contains("<meta property=\"og:title\" content=\"Holiday\">", html);
+        Assert.Contains($"<meta property=\"og:image\" content=\"{TestApp.AppUrl}/v/{pub}/t/photo.png\">", html);
+
+        // a private artifact has no preview data
+        var priv = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?title=Secret", t,
+            new MultipartFormDataContent { { new ByteArrayContent(png), "files", "photo.png" } })), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var plain = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{priv}/links", t,
+            JsonContent.Create(new { }))), HttpStatusCode.Created)).GetProperty("url").GetString()!;
+        var locked = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{priv}/links", t,
+            JsonContent.Create(new { password = "pw" }))), HttpStatusCode.Created)).GetProperty("url").GetString()!;
+
+        HttpRequestMessage Bot(string url)
+        {
+            var r = new HttpRequestMessage(HttpMethod.Get, new Uri(url).PathAndQuery);
+            r.Headers.UserAgent.ParseAdd("WhatsApp/2.23.20.0");
+            return r;
+        }
+
+        // the robot gets the preview of a share link, but it does not open the link
+        var bot = app.Client();
+        var res = await bot.SendAsync(Bot(plain));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var page = await res.Content.ReadAsStringAsync();
+        Assert.Contains("<meta property=\"og:title\" content=\"Secret\">", page);
+        Assert.Contains($"content=\"{plain}/image\"", page);
+        Assert.DoesNotContain(res.Headers.TryGetValues("Set-Cookie", out var set) ? set : [], v => v.StartsWith("drop-share="));
+        Assert.Equal("image/png", (await bot.SendAsync(Bot(plain + "/image"))).Content.Headers.ContentType!.MediaType);
+        var links = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{priv}/links", t)), HttpStatusCode.OK);
+        Assert.All(links.GetProperty("links").EnumerateArray(), l => Assert.Equal(0, l.GetProperty("uses").GetInt32()));
+
+        // with a password: no title and no image
+        var lockedPage = await (await bot.SendAsync(Bot(locked))).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Secret", lockedPage);
+        Assert.Contains("<meta property=\"og:title\" content=\"Protected link\">", lockedPage);
+        Assert.Equal(HttpStatusCode.NotFound, (await bot.SendAsync(Bot(locked + "/image"))).StatusCode);
+
+        // a person still goes to the viewer
+        Assert.Equal(HttpStatusCode.Redirect, (await app.Client().GetAsync(new Uri(plain).PathAndQuery)).StatusCode);
+    }
+
+    [Fact]
     public async Task Tags_are_private_to_the_owner_and_filter_the_list()
     {
         await using var app = await TestApp.StartAsync();

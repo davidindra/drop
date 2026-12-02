@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Drop.Pages;
 
 /// <summary>The artifact viewer: the application bar and the content (the official link to share).</summary>
-public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames, Storage.BlobStore blobs, ShareLinks shares) : PageModel
+public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames, Storage.BlobStore blobs, ShareLinks shares, Localization.Text t) : PageModel
 {
     public ArtifactRow A { get; private set; } = null!;
     public CurrentUser? Me { get; private set; }
@@ -15,6 +15,9 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
     public string FrameUrl { get; private set; } = "";
     public string ShareUrl { get; private set; } = "";
     public string? DownloadUrl { get; private set; }
+
+    /// <summary>The link preview data for chat applications (only for a public artifact).</summary>
+    public OpenGraph? OpenGraph { get; private set; }
 
     /// <summary>The person has access only through a share link (no sign-in, or a user without access).</summary>
     public bool ViaShare { get; private set; }
@@ -60,13 +63,19 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         ViaShare = share is not null;
         CanManage = Me is not null && Access.CanManage(Me, a);
 
-        // Count the view, but not the views of the owner. A preload of the browser does not count.
-        if (Me?.Id != a.OwnerId && Request.Headers["Sec-Purpose"].ToString() is not ("prefetch" or "prerender"))
+        // Count the view, but not the views of the owner. A preload of the browser and a link preview robot do not count.
+        if (Me?.Id != a.OwnerId && Request.Headers["Sec-Purpose"].ToString() is not ("prefetch" or "prerender") && !OpenGraph.IsPreviewBot(Request))
         {
             await store.CountViewAsync(a.Id);
         }
         // A person with a share link copies the share link: the viewer link does not work for this person.
         ShareUrl = share is not null ? urls.Share(share.Token) : urls.Viewer(a.Slug);
+        if (a.Visibility == Visibility.Public)
+        {
+            var image = await OpenGraph.FirstImageAsync(store, a);
+            OpenGraph = new OpenGraph(a.Title, OpenGraph.Describe(a, t), urls.Viewer(a.Slug),
+                image is null ? null : $"{urls.AppOrigin()}/v/{a.Slug}/t/{ContentUrls.EscapePath(image.Path)}");
+        }
 
         // An older version: from ?version=<n>, or from a content path /__drop/v/<n>/… (a redirect of a direct navigation).
         if (version is null && p is not null && p.StartsWith(ContentHandler.VersionPrefix, StringComparison.Ordinal)

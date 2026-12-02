@@ -359,7 +359,8 @@
     "Older entries": "Starší záznamy",
     "Show all activity": "Zobrazit celou aktivitu",
     "API tokens": "API tokeny",
-    "Everybody": "Všichni uživatelé"
+    "Everybody": "Všichni uživatelé",
+    "The person who shared this link set a password.": "Kdo odkaz sdílel, nastavil heslo."
   },
   "plurals": {
     "and {0} more": [

@@ -23,6 +23,27 @@ public static class ViewerFiles
         app.MapGet("/v/{slug}/zip", ZipAsync).AllowAnonymous();
         app.MapGet("/v/{slug}/t/{**path}", ThumbnailAsync).AllowAnonymous();
         app.MapGet("/v/{slug}/state", StateAsync).AllowAnonymous();
+        app.MapGet("/s/{token}/image", ShareImageAsync).AllowAnonymous();
+    }
+
+    /// <summary>
+    /// The preview image of a share link for chat applications (the robot has no cookie). Only for a link
+    /// without a password: the image is a part of the content.
+    /// </summary>
+    private static async Task<IResult> ShareImageAsync(HttpContext ctx, string token, ShareLinks shares, Store store, BlobStore blobs, Thumbnails thumbnails)
+    {
+        if (await shares.FindAsync(token) is not var (link, a) || link.HasPassword
+            || await Pages.OpenGraph.FirstImageAsync(store, a) is not { } file)
+        {
+            return Results.NotFound();
+        }
+
+        ctx.Response.Headers.ContentSecurityPolicy = Csp;
+        ctx.Response.Headers.CacheControl = "private, max-age=300";
+        var thumb = await thumbnails.GetAsync(file, ctx.RequestAborted);
+        return thumb is not null
+            ? Results.File(thumb, "image/webp")
+            : Results.File(blobs.PathFor(file.BlobSha256), file.ContentType);
     }
 
     /// <summary>The current version number. The viewer asks for it at intervals and tells about a newer version.</summary>

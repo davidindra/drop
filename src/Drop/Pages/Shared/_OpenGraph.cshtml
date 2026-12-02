@@ -1,0 +1,16 @@
+@model Drop.Pages.OpenGraph
+<meta property="og:site_name" content="drop">
+<meta property="og:type" content="website">
+<meta property="og:title" content="@Model.Title">
+<meta property="og:description" content="@Model.Description">
+<meta property="og:url" content="@Model.Url">
+<meta name="description" content="@Model.Description">
+@if (Model.Image is not null)
+{
+    <meta property="og:image" content="@Model.Image">
+    <meta name="twitter:card" content="summary_large_image">
+}
+else
+{
+    <meta name="twitter:card" content="summary">
+}

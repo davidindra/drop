@@ -16,6 +16,10 @@
     <title>@(ViewData["Title"] is string t ? t + " · drop" : "drop")</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    @if (ViewData["OpenGraph"] is Drop.Pages.OpenGraph og)
+    {
+        <partial name="_OpenGraph" model="og" />
+    }
     <script type="application/json" id="drop-i18n">@Html.Raw(T.ClientJson())</script>
 </head>
 <body>
