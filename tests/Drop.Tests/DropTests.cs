@@ -705,6 +705,40 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Admins_see_the_activity_log()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (alice, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var slug = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?title=Logged", t,
+            TestApp.Multipart(("a.txt", "a")))), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var link = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{slug}/links", t,
+            JsonContent.Create(new { label = "for Bob" }))), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.Redirect, (await app.Client().GetAsync(new Uri(link.GetProperty("url").GetString()!).PathAndQuery)).StatusCode);
+
+        var user = app.Client();
+        await TestApp.LoginAsync(user, "bob");
+        Assert.Equal(HttpStatusCode.NotFound, (await user.GetAsync("/admin/audit")).StatusCode);
+
+        var admin = app.Client();
+        await TestApp.LoginAsync(admin, "root", admin: true);
+        var html = await admin.GetStringAsync("/admin/audit");
+        Assert.Contains("Uploaded a new artifact", html);
+        Assert.Contains($"href=\"/a/{slug}\"", html);
+        Assert.Contains("Somebody opened a share link", html);
+        Assert.Contains("(for Bob)", html);
+        Assert.Contains("Signed in", html);
+
+        var shares = await admin.GetStringAsync("/admin/audit?group=share");
+        Assert.Contains("Created a share link", shares);
+        Assert.DoesNotContain("Uploaded a new artifact", shares);
+        var byAlice = await admin.GetStringAsync($"/admin/audit?user={alice.Id}");
+        Assert.Contains("Uploaded a new artifact", byAlice);
+        Assert.DoesNotContain("Signed in", byAlice);
+        Assert.Contains("Show all activity", await admin.GetStringAsync("/admin"));
+    }
+
+    [Fact]
     public async Task Tags_are_private_to_the_owner_and_filter_the_list()
     {
         await using var app = await TestApp.StartAsync();

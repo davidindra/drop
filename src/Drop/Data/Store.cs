@@ -444,6 +444,33 @@ public sealed class Store(Db db)
             new { now = Clock.Now(), userId, action, target, detail });
     }
 
+    public sealed class AuditEntry
+    {
+        public long Id { get; set; }
+        public long At { get; set; }
+        public string? UserId { get; set; }
+        public string? UserName { get; set; }
+        public string Action { get; set; } = "";
+        public string? Target { get; set; }
+        public string? Detail { get; set; }
+    }
+
+    /// <summary>The audit log, the newest first. <paramref name="before"/> is the ID of the last entry of the previous page.</summary>
+    /// <param name="group">The first part of the action ("login", "artifact", "share", …), or null for all.</param>
+    public async Task<IReadOnlyList<AuditEntry>> ListAuditAsync(string? userId, string? group, long? before, int limit)
+    {
+        await using var c = await db.OpenAsync();
+        var rows = await c.QueryAsync<AuditEntry>("""
+            SELECT x.id, x.at, x.user_id, COALESCE(u.name, u.username) AS user_name, x.action, x.target, x.detail
+            FROM audit x LEFT JOIN users u ON u.id = x.user_id
+            WHERE (@userId IS NULL OR x.user_id = @userId)
+              AND (@group IS NULL OR x.action = @group OR x.action LIKE @group || '.%')
+              AND (@before IS NULL OR x.id < @before)
+            ORDER BY x.id DESC LIMIT @limit
+            """, new { userId, group, before, limit });
+        return rows.AsList();
+    }
+
     public Task<SqliteConnection> OpenAsync() => db.OpenAsync();
 }
 

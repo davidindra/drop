@@ -1,0 +1,22 @@
+@model IReadOnlyList<Drop.Data.Store.AuditEntry>
+<table class="grid audit">
+    <thead><tr><th>@T["Time"]</th><th>@T["User"]</th><th>@T["Action"]</th><th>@T["Object"]</th></tr></thead>
+    <tbody>
+    @foreach (var e in Model)
+    {
+        var label = AuditLabels.For(e.Action);
+        <tr>
+            <td class="nowrap"><time datetime="@Clock.Iso(e.At)">@Clock.Iso(e.At)</time></td>
+            <td>@if (e.UserId is not null) { <a href="/admin/audit?user=@e.UserId">@(e.UserName ?? e.UserId)</a> } else { <span class="muted">—</span> }</td>
+            <td title="@e.Action">@(label is null ? e.Action : T[label])</td>
+            <td class="audit-target">
+                @if (e.Target is not null)
+                {
+                    if (AuditLabels.TargetIsArtifact(e.Action)) { <a href="/a/@e.Target">@e.Target</a> } else { <span>@e.Target</span> }
+                }
+                @if (!string.IsNullOrEmpty(e.Detail)) { <span class="muted small">@e.Detail</span> }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

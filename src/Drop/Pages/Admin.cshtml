@@ -66,6 +66,18 @@
     }
 </section>
 
+<section class="card table-card">
+    <div class="card-head"><h2>@T["Activity"]</h2><a href="/admin/audit">@T["Show all activity"] →</a></div>
+    @if (Model.Recent.Count == 0)
+    {
+        <p class="muted">@T["No entries."]</p>
+    }
+    else
+    {
+        <partial name="_AuditTable" model="Model.Recent" />
+    }
+</section>
+
 <section class="card">
     <h2>@T["Users"]</h2>
     <table class="grid">

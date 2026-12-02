@@ -358,6 +358,13 @@ body.viewer-files .vbar { position: sticky; top: 0; z-index: 10; }
 table.grid { width: 100%; border-collapse: collapse; }
 table.grid th, table.grid td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
 table.grid th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.table-card { overflow-x: auto; }
+table.audit td { font-size: .9rem; vertical-align: top; }
+table.audit .nowrap { white-space: nowrap; }
+.audit-target { overflow-wrap: anywhere; }
+.audit-target span.small { display: block; }
+.audit-filter { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1rem 0; }
+.audit-filter select { width: auto; min-width: 12rem; }
 table.grid .r { text-align: right; }
 
 /* source code with syntax highlighting (the colors come from /highlight.css) */
@@ -410,3 +417,10 @@ table.grid .r { text-align: right; }
 .textfile .nb pre { border-top: 0; max-height: 40vh; background: transparent; }
 .textfile .nb .nb-in pre { max-height: none; }
 .textfile .nb pre.nb-err { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+@media (max-width: 640px) {
+  table.audit thead { display: none; }
+  table.audit tr { display: grid; grid-template-columns: auto 1fr; gap: .15rem .7rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+  table.audit td { border: 0; padding: 0; }
+  table.audit td:nth-child(2) { text-align: right; }
+  table.audit td:nth-child(n+3) { grid-column: 1 / -1; }
+}

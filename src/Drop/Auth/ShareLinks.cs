@@ -125,6 +125,7 @@ public sealed class ShareLinks(Store store, IDataProtectionProvider dp)
             IsEssential = true,
         });
         await store.TouchShareLinkAsync(link.Id);
+        await store.AuditAsync(null, "share.open", a.Slug, link.Label is null ? link.Id : $"{link.Id} ({link.Label})");
     }
 
     /// <summary>

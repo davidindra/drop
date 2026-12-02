@@ -1,0 +1,41 @@
+@page "/admin/audit"
+@model Drop.Pages.AdminAuditModel
+@{
+    ViewData["Title"] = T["Activity"];
+}
+<p class="small"><a href="/admin">← @T["Admin"]</a></p>
+<h1>@T["Activity"]</h1>
+<p class="muted lead">@T["What the users did: sign-ins, uploads, changes, share links and API tokens. The newest entries are first."]</p>
+
+<form method="get" class="audit-filter">
+    <select name="group" aria-label="@T["Action"]" data-autosubmit-any>
+        <option value="">@T["All actions"]</option>
+        @foreach (var (g, label) in AuditLabels.Groups)
+        {
+            <option value="@g" selected="@(Model.Group == g)">@T[label]</option>
+        }
+    </select>
+    <select name="user" aria-label="@T["User"]" data-autosubmit-any>
+        <option value="">@T["Everybody"]</option>
+        @foreach (var u in Model.Users)
+        {
+            <option value="@u.Id" selected="@(Model.UserId == u.Id)">@u.DisplayName</option>
+        }
+    </select>
+    <noscript><button>@T["Show"]</button></noscript>
+</form>
+
+@if (Model.Entries.Count == 0)
+{
+    <div class="empty"><p>@T["No entries."]</p></div>
+}
+else
+{
+    <section class="card table-card">
+        <partial name="_AuditTable" model="Model.Entries" />
+    </section>
+    @if (Model.OlderUrl is not null)
+    {
+        <p><a class="button" href="@Model.OlderUrl">@T["Older entries"]</a></p>
+    }
+}

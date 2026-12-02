@@ -14,6 +14,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
   The viewer tells about a new version, or loads it automatically (with `drop watch`, a site changes in the browser while you edit it).
 - A "files" artifact shows a gallery with a lightbox, players for video and audio, and previews: Markdown (also with Mermaid diagrams), source code with highlighting, CSV and TSV as a table, JSON with indentation, and Jupyter notebooks.
+- An admin page with the users, the disk usage, the maintenance and an activity log (sign-ins, uploads, changes, share links, API tokens).
 - One container, SQLite and files on disk. The user interface is in English and Czech.
 
 ![Overview of the artifacts](docs/screenshots/overview.png)

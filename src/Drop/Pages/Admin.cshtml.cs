@@ -14,6 +14,7 @@ public sealed class AdminModel(Store store, DropOptions options, Maintenance mai
     public Store.Totals Totals { get; private set; } = new();
     public IReadOnlyList<ArtifactRow> Largest { get; private set; } = [];
     public IReadOnlyList<Store.ViewedArtifact> MostViewed { get; private set; } = [];
+    public IReadOnlyList<Store.AuditEntry> Recent { get; private set; } = [];
     public long BlobBytes { get; private set; }
     public long ThumbBytes { get; private set; }
     public long DbBytes { get; private set; }
@@ -32,6 +33,7 @@ public sealed class AdminModel(Store store, DropOptions options, Maintenance mai
         Totals = await store.TotalsAsync();
         Largest = (await store.ListArtifactsAsync(null, null)).OrderByDescending(a => a.TotalSize ?? 0).Take(10).ToList();
         MostViewed = await store.MostViewedAsync();
+        Recent = await store.ListAuditAsync(null, null, null, 8);
         BlobBytes = DirectorySize(Path.Combine(options.DataDir, "blobs"));
         ThumbBytes = DirectorySize(Path.Combine(options.DataDir, "thumbs"));
         DbBytes = Directory.EnumerateFiles(options.DataDir, "drop.db*").Sum(f => new FileInfo(f).Length);

@@ -56,6 +56,7 @@
   for (const f of document.querySelectorAll("form[data-confirm]")) {
     f.addEventListener("submit", (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
   }
+  for (const c of document.querySelectorAll("[data-autosubmit-any]")) c.addEventListener("change", () => c.form.requestSubmit());
   for (const c of document.querySelectorAll("[data-autosubmit]")) {
     c.addEventListener("change", () => { if (c.value !== "") c.form.requestSubmit(); });
   }
