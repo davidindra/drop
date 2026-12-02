@@ -48,6 +48,9 @@ public sealed class UserRow
     public long CreatedAt { get; set; }
     public long? LastLoginAt { get; set; }
 
+    /// <summary>The time of the last change of the profile picture; null if the user has no picture.</summary>
+    public long? AvatarAt { get; set; }
+
     public string DisplayName => Name ?? Username ?? Email ?? Subject;
 }
 

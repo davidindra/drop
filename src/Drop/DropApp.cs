@@ -36,6 +36,7 @@ public static class DropApp
         services.AddSingleton<Localization.Text>();
         services.AddSingleton<Db>();
         services.AddSingleton<Store>();
+        services.AddHttpClient(nameof(Avatars), c => c.Timeout = TimeSpan.FromSeconds(5));
         services.AddSingleton<BlobStore>();
         services.AddSingleton<UploadReader>();
         services.AddSingleton<ArtifactService>();
@@ -156,6 +157,17 @@ public static class DropApp
             return Results.Text(script, "text/x-shellscript");
         }).AllowAnonymous();
         app.MapGet("/auth/grant", GrantAsync).RequireAuthorization();
+        app.MapGet("/avatar/{id}", async (string id, Store store, HttpContext ctx) =>
+        {
+            // The URL contains the version (?v=), thus the browser can keep the image for a long time.
+            if (await store.GetAvatarAsync(id) is not { } image)
+            {
+                return Results.NotFound();
+            }
+
+            ctx.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            return Results.File(image, "image/webp");
+        }).RequireAuthorization();
         app.MapGet("/lang/{code}", (HttpContext ctx, string code, string? r) =>
         {
             // Keep the selected language in a cookie for one year. Return only to a local path.
@@ -287,8 +299,39 @@ public static class DropApp
 
         var store = ctx.HttpContext.RequestServices.GetRequiredService<Store>();
         var user = await store.UpsertUserAsync("oidc", sub, username, p.FindFirstValue("name"), email, isAdmin);
+        await UpdateAvatarAsync(ctx.HttpContext, store, user, p.FindFirstValue("picture"));
         await store.AuditAsync(user.Id, "login", "oidc");
         ctx.Principal = DropClaims.Principal(user, Schemes.Cookie);
+    }
+
+    /// <summary>
+    /// Keep a copy of the profile picture from the claim "picture". If the identity provider does not send
+    /// the claim, remove the picture. If the download fails, keep the old picture: the sign-in must not fail.
+    /// </summary>
+    private static async Task UpdateAvatarAsync(HttpContext http, Store store, UserRow user, string? picture)
+    {
+        if (string.IsNullOrWhiteSpace(picture))
+        {
+            if (user.AvatarAt is not null)
+            {
+                user.AvatarAt = await store.SetAvatarAsync(user.Id, null);
+            }
+
+            return;
+        }
+
+        try
+        {
+            var client = http.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Avatars));
+            if (await Avatars.LoadAsync(picture, client, http.RequestAborted) is { } image)
+            {
+                user.AvatarAt = await store.SetAvatarAsync(user.Id, image);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            http.RequestServices.GetRequiredService<ILogger<UserRow>>().LogWarning(e, "The profile picture of the user {User} is not available", user.Id);
+        }
     }
 
     private static Task ApiOr(RedirectContext<CookieAuthenticationOptions> ctx, int status, string message)

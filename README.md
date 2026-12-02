@@ -102,6 +102,18 @@ All settings are environment variables:
 
 Set exactly one sign-in method: OIDC, `DROP_USER` with `DROP_PASSWORD`, or `DROP_DEV_AUTH=true`. The application does not start without one.
 
+**Profile pictures.** If the ID token contains the claim `picture` (a URL or a `data:` URI of a
+raster image), drop keeps a 128 px copy and shows it in the header. Thus the browsers do not get
+the picture from a different server. Authentik does not send this claim by default. To send it,
+do these steps:
+
+1. In Authentik, create a scope mapping (Customization → Property Mappings) with the scope name
+   `profile` and this expression: `return {"picture": request.user.avatar}`.
+2. Add the mapping to the scopes of the drop provider.
+3. Make sure that the provider includes the claims in the ID token.
+
+drop updates the picture at each sign-in. Without the claim, the header shows the initial of the name.
+
 The user interface language comes from the cookie `drop-lang` (the switch in the header), else
 from the `Accept-Language` header, else it is English.
 

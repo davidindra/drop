@@ -40,12 +40,12 @@
                 @* The account menu: the name, the language and the sign-out. Thus the header stays on one line. *@
                 <details class="menu usermenu" data-menu>
                     <summary class="userbtn" title="@me.Name" aria-label="@T["Account"]">
-                        <span class="avatar" aria-hidden="true">@(string.IsNullOrEmpty(me.Name) ? "?" : char.ToUpperInvariant(me.Name[0]).ToString())</span>
+                        <partial name="_Avatar" model="me" />
                         <span class="userbtn-name">@me.Name</span>
                     </summary>
                     <div class="menu-panel">
                         <div class="who">
-                            <span class="avatar" aria-hidden="true">@(string.IsNullOrEmpty(me.Name) ? "?" : char.ToUpperInvariant(me.Name[0]).ToString())</span>
+                            <partial name="_Avatar" model="me" />
                             <span class="who-name"><strong>@me.Name</strong>@if (me.IsAdmin) { <span class="who-role">@T["admin"]</span> }</span>
                         </div>
                         <div class="menu-sep"></div>

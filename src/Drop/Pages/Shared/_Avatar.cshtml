@@ -1,0 +1,10 @@
+@model Drop.Auth.CurrentUser
+@* The profile picture from the identity provider, else the initial of the name. *@
+@if (Model.AvatarUrl is { } url)
+{
+    <img class="avatar" src="@url" alt="" width="28" height="28">
+}
+else
+{
+    <span class="avatar" aria-hidden="true">@Model.Initial</span>
+}

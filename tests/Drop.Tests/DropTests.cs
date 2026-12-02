@@ -30,6 +30,46 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Profile_picture_from_the_identity_provider()
+    {
+        // A raster image becomes a 128 px square WebP; SVG, other schemes and bad data give no picture.
+        using var source = new SkiaSharp.SKBitmap(300, 200);
+        source.Erase(SkiaSharp.SKColors.Teal);
+        using var png = SkiaSharp.SKImage.FromBitmap(source).Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        using var http = new HttpClient();
+        var image = await Drop.Auth.Avatars.LoadAsync("data:image/png;base64," + Convert.ToBase64String(png.ToArray()), http, default);
+        Assert.NotNull(image);
+        using (var decoded = SkiaSharp.SKBitmap.Decode(image))
+        {
+            Assert.Equal((128, 128), (decoded.Width, decoded.Height));
+        }
+
+        Assert.Null(await Drop.Auth.Avatars.LoadAsync("data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg'/>")), http, default));
+        Assert.Null(await Drop.Auth.Avatars.LoadAsync("data:image/svg+xml,<svg/>", http, default));
+        Assert.Null(await Drop.Auth.Avatars.LoadAsync("file:///etc/passwd", http, default));
+
+        // The layout shows the picture after the sign-in; the image is only for signed-in users.
+        await using var app = await TestApp.StartAsync();
+        var store = app.Services.GetRequiredService<Drop.Data.Store>();
+        var dana = await store.UpsertUserAsync("dev", "dana", "dana", "Dana", null, false);
+        var version = await store.SetAvatarAsync(dana.Id, image);
+        var c = app.Client();
+        Assert.NotEqual(HttpStatusCode.OK, (await c.GetAsync($"/avatar/{dana.Id}")).StatusCode);
+        await TestApp.LoginAsync(c, "Dana");
+        Assert.Contains($"src=\"/avatar/{dana.Id}?v={version}\"", await c.GetStringAsync("/"));
+        var res = await c.GetAsync($"/avatar/{dana.Id}?v={version}");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("image/webp", res.Content.Headers.ContentType!.MediaType);
+
+        // Without a picture, the layout shows the initial.
+        await store.SetAvatarAsync(dana.Id, null);
+        var e = app.Client();
+        await TestApp.LoginAsync(e, "Dana");
+        Assert.DoesNotContain("/avatar/", await e.GetStringAsync("/"));
+        Assert.Equal(HttpStatusCode.NotFound, (await e.GetAsync($"/avatar/{dana.Id}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Site_upload_private_by_default_and_grant_flow_on_subdomain()
     {
         await using var app = await TestApp.StartAsync();

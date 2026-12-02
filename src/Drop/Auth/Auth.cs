@@ -21,6 +21,7 @@ public static class DropClaims
     public const string UserId = "uid";
     public const string Name = "name";
     public const string Admin = "admin";
+    public const string Avatar = "avatar";
 
     public static ClaimsPrincipal Principal(UserRow user, string authenticationType)
     {
@@ -34,13 +35,24 @@ public static class DropClaims
             claims.Add(new Claim(Admin, "1"));
         }
 
+        if (user.AvatarAt is { } avatar)
+        {
+            claims.Add(new Claim(Avatar, avatar.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType, Name, "role"));
     }
 }
 
 /// <summary>The signed-in user of the current request.</summary>
-public sealed record CurrentUser(string Id, string Name, bool IsAdmin, bool ViaCookie)
+public sealed record CurrentUser(string Id, string Name, bool IsAdmin, bool ViaCookie, string? AvatarVersion = null)
 {
+    /// <summary>The URL of the profile picture, or null if the user has no picture.</summary>
+    public string? AvatarUrl => AvatarVersion is null ? null : $"/avatar/{Id}?v={AvatarVersion}";
+
+    /// <summary>The initial of the name, for users without a picture.</summary>
+    public string Initial => string.IsNullOrEmpty(Name) ? "?" : char.ToUpperInvariant(Name[0]).ToString();
+
     public static CurrentUser? From(ClaimsPrincipal principal)
     {
         if (principal.Identity is not { IsAuthenticated: true } identity)
@@ -58,10 +70,12 @@ public sealed record CurrentUser(string Id, string Name, bool IsAdmin, bool ViaC
             id,
             principal.FindFirstValue(DropClaims.Name) ?? id,
             principal.HasClaim(DropClaims.Admin, "1"),
-            identity.AuthenticationType == Schemes.Cookie);
+            identity.AuthenticationType == Schemes.Cookie,
+            principal.FindFirstValue(DropClaims.Avatar));
     }
 
-    public static CurrentUser FromRow(UserRow u, bool viaCookie) => new(u.Id, u.DisplayName, u.IsAdmin, viaCookie);
+    public static CurrentUser FromRow(UserRow u, bool viaCookie) => new(u.Id, u.DisplayName, u.IsAdmin, viaCookie,
+        u.AvatarAt?.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     public static CurrentUser Require(HttpContext ctx) =>
         From(ctx.User) ?? throw new Storage.DropException(401, "You are not signed in.");

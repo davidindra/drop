@@ -49,6 +49,34 @@ public sealed class Store(Db db)
             "SELECT * FROM users WHERE provider = @provider AND subject = @subject", new { provider, subject });
     }
 
+    /// <summary>Set the profile picture of a user (WebP), or remove it with null. Returns the new avatar_at.</summary>
+    public async Task<long?> SetAvatarAsync(string userId, byte[]? image)
+    {
+        await using var c = await db.OpenAsync();
+        if (image is null)
+        {
+            await c.ExecuteAsync("""
+                DELETE FROM user_avatars WHERE user_id = @userId;
+                UPDATE users SET avatar_at = NULL WHERE id = @userId;
+                """, new { userId });
+            return null;
+        }
+
+        var now = Clock.Now();
+        await c.ExecuteAsync("""
+            INSERT INTO user_avatars (user_id, image) VALUES (@userId, @image)
+                ON CONFLICT (user_id) DO UPDATE SET image = excluded.image;
+            UPDATE users SET avatar_at = @now WHERE id = @userId;
+            """, new { userId, image, now });
+        return now;
+    }
+
+    public async Task<byte[]?> GetAvatarAsync(string userId)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleOrDefaultAsync<byte[]>("SELECT image FROM user_avatars WHERE user_id = @userId", new { userId });
+    }
+
     // ---- API tokens ----
 
     public async Task InsertTokenAsync(TokenRow t)
