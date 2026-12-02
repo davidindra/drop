@@ -370,3 +370,15 @@ table.grid .r { text-align: right; }
 .spark { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin: .2rem 0 .6rem; }
 .spark-bar { flex: 1; min-height: 2px; background: var(--accent); opacity: .75; border-radius: 2px 2px 0 0; }
 .spark-bar:hover { opacity: 1; }
+
+/* share links on the detail page */
+.links li { align-items: center; }
+.files.links li > .link-main { flex: 1 1 16rem; }
+.links li.fresh { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 8px; padding-inline: .5rem; }
+.link-main { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; }
+.link-main .badge { margin-left: 0; display: inline-flex; align-items: center; gap: .2rem; }
+.link-url { flex-basis: 100%; font-size: .78rem; overflow-wrap: anywhere; }
+.link-actions { display: flex; gap: .8rem; align-items: center; }
+.link-new { margin-top: .9rem; flex-wrap: wrap; }
+.link-new input[name=label] { flex: 2 1 12rem; }
+.link-new input[name=password] { flex: 1 1 9rem; }

@@ -54,6 +54,25 @@ public sealed class UserRow
     public string DisplayName => Name ?? Username ?? Email ?? Subject;
 }
 
+/// <summary>A share link /s/&lt;token&gt; to one artifact.</summary>
+public sealed class ShareLinkRow
+{
+    public string Id { get; set; } = "";
+    public string ArtifactId { get; set; } = "";
+    public string Token { get; set; } = "";
+    public string? Label { get; set; }
+    public string? PasswordHash { get; set; }
+    public long? ExpiresAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public long CreatedAt { get; set; }
+    public long? LastUsedAt { get; set; }
+    public long Uses { get; set; }
+
+    public bool HasPassword => PasswordHash is not null;
+
+    public bool IsExpired(long now) => ExpiresAt is { } e && e <= now;
+}
+
 public sealed class TokenRow
 {
     public string Id { get; set; } = "";

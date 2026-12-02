@@ -6,6 +6,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - Upload a file, a folder, a zip/tar.gz or a full HTML site (web user interface or API) and get a link.
 - A site with its assets (CSS, JS, images, relative paths) runs as a normal site.
 - Visibility: **only me** (default), **signed-in users** or **public**.
+- Share links for persons without an account, also for a private artifact. A link can have a password and an expiry, and you can revoke it.
 - A new version of the content keeps the same link. Older versions can be shown and restored.
 - Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
 - Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
@@ -35,7 +36,7 @@ self-hosted projects (status 2026-12, from their README files).
 | Gallery, players, text and Markdown previews | yes | yes (embeds, video thumbnails) | images and video |
 | Versions with the same link | yes | no | yes |
 | Comments and review | no | no | yes |
-| Visibility | only me, signed-in users, public | public links, password protection | private team, share links |
+| Visibility | only me, signed-in users, public; share links with a password and an expiry | public links, password protection | private team, share links |
 | Sign-in | OpenID Connect, or one local user | local users, OAuth2, 2FA, passkeys, invites | loopback owner (local), team sign-in (server) |
 | API tokens, CLI | yes | yes (ShareX, API) | yes |
 | MCP server for agents | yes | no | yes (and an Agent Skill) |
@@ -74,6 +75,13 @@ content then sets a cookie that is valid only for that artifact. The viewer `/v/
 directly into the iframe URL. An API client can get the content directly with
 `Authorization: Bearer`. The API response contains `url` (the viewer), `contentUrl` (the content
 root) and, for one file, `fileUrl`.
+
+**Share links.** A share link `<APP_URL>/s/<token>` opens one artifact without a sign-in. The token
+has 143 random bits. With a password, the page asks for it first and does not show the title.
+The password is kept as a PBKDF2-SHA256 hash. After 10 wrong passwords in 15 minutes, the link
+refuses all passwords for the rest of the 15 minutes. Then the browser gets a cookie only for the
+viewer path `/v/<id>`, and the grant for the content names the link. drop examines the link at each
+request, thus a revoke or an expiry stops the access immediately.
 
 ## Configuration
 
@@ -141,6 +149,10 @@ curl -X PUT -H "Authorization: Bearer $DROP_TOKEN" -F 'files=@index.html' https:
 # change the visibility, the title or the expiry
 curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: application/json' \
   -d '{"visibility":"public"}' https://drop.example.com/api/v1/artifacts/<id>
+
+# a share link for a person without an account: valid for 7 days, with a password
+curl -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"label":"Client","expires":"7d","password":"…"}' https://drop.example.com/api/v1/artifacts/<id>/links
 ```
 
 | method | path | |
@@ -153,6 +165,8 @@ curl -X PATCH -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: applicati
 | `POST` | `/api/v1/artifacts/{id}/versions/{n}/restore` | restore version n as a new version |
 | `PATCH` | `/api/v1/artifacts/{id}` | `title`, `visibility`, `entry`, `kind`, `expires`, `tags` (owner only) |
 | `DELETE` | `/api/v1/artifacts/{id}` | delete |
+| `GET`/`POST` | `/api/v1/artifacts/{id}/links` | share links / create a share link `{label, expires, password}` (all optional) |
+| `DELETE` | `/api/v1/artifacts/{id}/links/{linkId}` | revoke a share link |
 | `GET` | `/api/v1/me` | the current user |
 | `GET`/`POST` | `/api/v1/tags` | my tags (name, description, number of artifacts) / create a tag `{name, description}` |
 | `PATCH`/`DELETE` | `/api/v1/tags/{name}` | change the name or the description / delete a tag |
@@ -174,7 +188,7 @@ API returns error messages in the language of the `Accept-Language` header.
 
 drop has an MCP server at `<APP_URL>/mcp` (Streamable HTTP). It accepts only an API token, not the
 sign-in cookie. Tools: `list_tags`, `create_tag`, `publish` (files as text or base64), `update`,
-`list`, `get`, `set`, `delete`. The web user interface shows the setup (Access → MCP).
+`list`, `get`, `set`, `delete`, `share`, `list_links`, `revoke_link`. The web user interface shows the setup (Access → MCP).
 
 ```bash
 claude mcp add --transport http drop https://drop.example.com/mcp --header "Authorization: Bearer $DROP_TOKEN"
@@ -191,6 +205,7 @@ drop ./dist --update <id>            # a new version; the link stays the same
 drop ./dist --tag report --tag 2026  # tags; a new name creates a tag
 drop tags · drop tag report "Weekly reports"
 drop ls · drop info <id> · drop set <id> --private · drop rm <id>
+drop share <id> --expires 7d --password …   # a share link; drop links <id>, drop unshare <id> <link-id>
 ```
 
 Settings: `DROP_SERVER`, the token in `DROP_TOKEN` or in the file `~/.config/drop/token`. The server

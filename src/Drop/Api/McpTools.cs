@@ -141,6 +141,45 @@ public static class McpTools
         return (object)new { deleted = a.Slug };
     });
 
+    [McpServerTool(Name = "share"), Description(
+        "Create a share link for an artifact. The link opens the artifact also for persons without an account, " +
+        "also if the artifact is private. Use it when the user wants to send the artifact to a person outside drop. " +
+        "Give the URL from the result to the user. Without the parameter expires, the link has no expiry.")]
+    public static Task<object> Share(IHttpContextAccessor http, Store store, ShareLinks shares, ContentUrls urls,
+        [Description("The artifact id.")] string id,
+        [Description("For whom or for what the link is (optional).")] string? label = null,
+        [Description("The expiry, for example 24h or 7d (optional).")] string? expires = null,
+        [Description("A password that the person must type (optional).")] string? password = null) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadManageableAsync(store, id, u);
+        return DropApi.LinkDto(await shares.CreateAsync(u, a, label, expires, password), urls);
+    });
+
+    [McpServerTool(Name = "list_links", ReadOnly = true), Description("List the share links of an artifact.")]
+    public static Task<object> ListLinks(IHttpContextAccessor http, Store store, ContentUrls urls,
+        [Description("The artifact id.")] string id) => Run(async () =>
+    {
+        var a = await DropApi.LoadManageableAsync(store, id, User(http));
+        return (object)new { links = (await store.ListShareLinksAsync(a.Id)).Select(l => DropApi.LinkDto(l, urls)) };
+    });
+
+    [McpServerTool(Name = "revoke_link", Destructive = true), Description("Revoke a share link. It stops working immediately.")]
+    public static Task<object> RevokeLink(IHttpContextAccessor http, Store store,
+        [Description("The artifact id.")] string id,
+        [Description("The id of the share link (from list_links).")] string link) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadManageableAsync(store, id, u);
+        if (!await store.DeleteShareLinkAsync(a.Id, link))
+        {
+            throw new DropException(404, "The share link does not exist.");
+        }
+
+        await store.AuditAsync(u.Id, "share.revoke", a.Slug, link);
+        return (object)new { revoked = link };
+    });
+
     private static CurrentUser User(IHttpContextAccessor http) =>
         CurrentUser.From(http.HttpContext?.User ?? new()) ?? throw new McpException("Not signed in.");
 

@@ -37,7 +37,15 @@ public static class ViewerFiles
     private static async Task<ArtifactRow?> LoadAsync(HttpContext ctx, Store store, string slug)
     {
         var a = await store.GetArtifactBySlugAsync(slug);
-        return a is null || !a.IsLive(Clock.Now()) || a.CurrentVersionId is null || !Access.CanView(CurrentUser.From(ctx.User), a) ? null : a;
+        if (a is null || !a.IsLive(Clock.Now()) || a.CurrentVersionId is null)
+        {
+            return null;
+        }
+
+        // A user with access, or a person who opened a share link (the cookie of the viewer path).
+        return Access.CanView(CurrentUser.From(ctx.User), a)
+            || await ctx.RequestServices.GetRequiredService<ShareLinks>().FromCookieAsync(ctx, a) is not null
+            ? a : null;
     }
 
     /// <summary>The version ID: the current version, or an older version from <c>?ver=&lt;number&gt;</c>.</summary>

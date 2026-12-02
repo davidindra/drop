@@ -77,6 +77,48 @@ public sealed class Store(Db db)
         return await c.QuerySingleOrDefaultAsync<byte[]>("SELECT image FROM user_avatars WHERE user_id = @userId", new { userId });
     }
 
+    // ---- share links ----
+
+    public async Task InsertShareLinkAsync(ShareLinkRow l)
+    {
+        await using var c = await db.OpenAsync();
+        await c.ExecuteAsync("""
+            INSERT INTO share_links (id, artifact_id, token, label, password_hash, expires_at, created_by, created_at)
+            VALUES (@Id, @ArtifactId, @Token, @Label, @PasswordHash, @ExpiresAt, @CreatedBy, @CreatedAt)
+            """, l);
+    }
+
+    public async Task<IReadOnlyList<ShareLinkRow>> ListShareLinksAsync(string artifactId)
+    {
+        await using var c = await db.OpenAsync();
+        return (await c.QueryAsync<ShareLinkRow>(
+            "SELECT * FROM share_links WHERE artifact_id = @artifactId ORDER BY created_at DESC", new { artifactId })).AsList();
+    }
+
+    public async Task<ShareLinkRow?> GetShareLinkAsync(string id)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleOrDefaultAsync<ShareLinkRow>("SELECT * FROM share_links WHERE id = @id", new { id });
+    }
+
+    public async Task<ShareLinkRow?> GetShareLinkByTokenAsync(string token)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleOrDefaultAsync<ShareLinkRow>("SELECT * FROM share_links WHERE token = @token", new { token });
+    }
+
+    public async Task<bool> DeleteShareLinkAsync(string artifactId, string id)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.ExecuteAsync("DELETE FROM share_links WHERE id = @id AND artifact_id = @artifactId", new { id, artifactId }) > 0;
+    }
+
+    public async Task TouchShareLinkAsync(string id)
+    {
+        await using var c = await db.OpenAsync();
+        await c.ExecuteAsync("UPDATE share_links SET uses = uses + 1, last_used_at = @now WHERE id = @id", new { id, now = Clock.Now() });
+    }
+
     // ---- API tokens ----
 
     public async Task InsertTokenAsync(TokenRow t)
@@ -129,6 +171,13 @@ public sealed class Store(Db db)
         await using var c = await db.OpenAsync();
         return await c.QuerySingleOrDefaultAsync<ArtifactRow>(
             ArtifactSelect + " WHERE a.slug = @slug AND a.deleted_at IS NULL", new { slug });
+    }
+
+    public async Task<ArtifactRow?> GetArtifactByIdAsync(string id)
+    {
+        await using var c = await db.OpenAsync();
+        return await c.QuerySingleOrDefaultAsync<ArtifactRow>(
+            ArtifactSelect + " WHERE a.id = @id AND a.deleted_at IS NULL", new { id });
     }
 
     /// <param name="tags">Only artifacts with all these tags (empty or null = no filter).</param>

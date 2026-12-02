@@ -30,6 +30,86 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Share_links_open_a_private_artifact_without_an_account()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, token) = await app.UserWithTokenAsync("alice");
+        var owner = app.Client();
+        var slug = (await TestApp.JsonAsync(await owner.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", token,
+            TestApp.Multipart(Site))), HttpStatusCode.Created)).GetProperty("id").GetString()!;
+
+        // Without the link, an anonymous person must sign in.
+        var anon = app.Client();
+        Assert.Equal(HttpStatusCode.Redirect, (await anon.GetAsync($"/v/{slug}")).StatusCode);
+
+        // A link without a password: the cookie of the viewer path, the viewer, then the content through the grant.
+        var link = await TestApp.JsonAsync(await owner.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{slug}/links", token,
+            JsonContent.Create(new { label = "Bob", expires = "7d" }))), HttpStatusCode.Created);
+        var url = link.GetProperty("url").GetString()!;
+        Assert.StartsWith($"{TestApp.AppUrl}/s/", url);
+        Assert.False(link.GetProperty("password").GetBoolean());
+        Assert.NotNull(link.GetProperty("expiresAt").GetString());
+
+        var open = await anon.GetAsync(url);
+        Assert.Equal(HttpStatusCode.Redirect, open.StatusCode);
+        Assert.Equal($"/v/{slug}", open.Headers.Location!.ToString());
+        Assert.Contains($"path=/v/{slug}", open.Headers.GetValues("Set-Cookie").Single(), StringComparison.OrdinalIgnoreCase);
+        var viewer = await anon.GetStringAsync($"/v/{slug}");
+        Assert.Contains(url, viewer); // the copy button gives the share link, not the viewer link
+        var frame = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(viewer, "<iframe[^>]+src=\"([^\"]+)\"").Groups[1].Value);
+        Assert.Contains("/__drop/auth?t=", frame);
+        var consume = await anon.GetAsync(frame);
+        Assert.Equal(HttpStatusCode.Redirect, consume.StatusCode);
+        var page = await anon.GetAsync($"https://{slug}.content.test/style.css");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("h1{color:red}", await page.Content.ReadAsStringAsync());
+        // The cookie is only for this artifact.
+        var slug2 = (await TestApp.JsonAsync(await owner.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", token,
+            TestApp.Multipart(Site))), HttpStatusCode.Created)).GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.Redirect, (await anon.GetAsync($"/v/{slug2}")).StatusCode);
+
+        // A link with a password: a form first; a wrong password does not open it.
+        var secret = await TestApp.JsonAsync(await owner.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{slug}/links", token,
+            JsonContent.Create(new { password = "tajne-heslo" }))), HttpStatusCode.Created);
+        var secretUrl = secret.GetProperty("url").GetString()!;
+        Assert.True(secret.GetProperty("password").GetBoolean());
+        var other = app.Client();
+        var form = await other.GetStringAsync(secretUrl);
+        Assert.Contains("type=\"password\"", form);
+        Assert.DoesNotContain("Zürich", form); // no title before the password
+        var csrf = System.Text.RegularExpressions.Regex.Match(form, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        async Task<HttpResponseMessage> Try(string password) => await other.PostAsync(secretUrl,
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["password"] = password, ["__RequestVerificationToken"] = csrf }));
+        var wrong = await Try("spatne");
+        Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
+        Assert.Contains("not correct", await wrong.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await other.GetAsync($"/v/{slug}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Try("tajne-heslo")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync($"/v/{slug}")).StatusCode);
+
+        // The owner sees the links with the number of uses; a different user cannot manage them.
+        var links = await TestApp.JsonAsync(await owner.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}/links", token)), HttpStatusCode.OK);
+        Assert.Equal(2, links.GetProperty("links").GetArrayLength());
+        Assert.All(links.GetProperty("links").EnumerateArray(), l => Assert.Equal(1, l.GetProperty("uses").GetInt32()));
+        var (_, bobToken) = await app.UserWithTokenAsync("bob");
+        Assert.NotEqual(HttpStatusCode.Created, (await owner.SendAsync(TestApp.Request(HttpMethod.Post, $"/api/v1/artifacts/{slug}/links", bobToken,
+            JsonContent.Create(new { })))).StatusCode);
+        var web = app.Client();
+        await TestApp.LoginAsync(web, "alice");
+        var detail = await web.GetStringAsync($"/a/{slug}");
+        Assert.Contains("Share links", detail);
+        Assert.Contains(url, detail);
+
+        // A revoke stops the access immediately, also with the cookie.
+        var id = link.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.SendAsync(TestApp.Request(HttpMethod.Delete, $"/api/v1/artifacts/{slug}/links/{id}", token))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await anon.GetAsync($"/v/{slug}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await anon.GetAsync($"https://{slug}.content.test/style.css")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(url)).StatusCode);
+        Assert.Contains("does not work", await (await anon.GetAsync(url)).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Profile_picture_from_the_identity_provider()
     {
         // A raster image becomes a 128 px square WebP; SVG, other schemes and bad data give no picture.
@@ -613,7 +693,7 @@ public sealed class DropTests
         var tools = await Rpc("tools/list");
         Assert.True(tools.TryGetProperty("result", out _), tools.ToString());
         var names = tools.GetProperty("result").GetProperty("tools").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToHashSet();
-        Assert.Superset(new HashSet<string?> { "list_tags", "create_tag", "publish", "update", "list", "get", "set", "delete" }, names);
+        Assert.Superset(new HashSet<string?> { "list_tags", "create_tag", "publish", "update", "list", "get", "set", "delete", "share", "list_links", "revoke_link" }, names);
 
         Call(await Rpc("tools/call", new { name = "create_tag", arguments = new { name = "report", description = "Reports" } }));
         var published = Call(await Rpc("tools/call", new
@@ -634,6 +714,12 @@ public sealed class DropTests
         Assert.Equal("report", published.GetProperty("tags")[0].GetString());
         var slug = published.GetProperty("id").GetString();
         Assert.Equal(new byte[] { 1, 2, 3 }, await (await c.SendAsync(TestApp.Request(HttpMethod.Get, published.GetProperty("contentUrl").GetString() + "logo.png", t))).Content.ReadAsByteArrayAsync());
+
+        var link = Call(await Rpc("tools/call", new { name = "share", arguments = new { id = slug, expires = "24h", password = "x" } }));
+        Assert.Contains("/s/", link.GetProperty("url").GetString());
+        Assert.True(link.GetProperty("password").GetBoolean());
+        Assert.Equal(1, Call(await Rpc("tools/call", new { name = "list_links", arguments = new { id = slug } })).GetProperty("links").GetArrayLength());
+        Call(await Rpc("tools/call", new { name = "revoke_link", arguments = new { id = slug, link = link.GetProperty("id").GetString() } }));
 
         var tagList = Call(await Rpc("tools/call", new { name = "list_tags" }));
         Assert.Equal(1, tagList.GetProperty("tags")[0].GetProperty("artifacts").GetInt32());

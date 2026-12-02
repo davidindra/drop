@@ -16,7 +16,8 @@ public sealed class ContentFrame(Store store, ContentUrls urls, ContentAuth auth
 {
     /// <param name="inner">The path in the artifact (with the query), or null for the root.</param>
     /// <param name="version">An older version, or null for the current version.</param>
-    public async Task<FrameInfo> BuildAsync(ArtifactRow a, CurrentUser? me, string? inner, VersionRow? version = null)
+    /// <param name="share">The share link that gives the access, if the person has no access as a user.</param>
+    public async Task<FrameInfo> BuildAsync(ArtifactRow a, CurrentUser? me, string? inner, VersionRow? version = null, ShareLinkRow? share = null)
     {
         var path = ContentAuth.SafeReturn(inner);
         if (version is not null && !path.StartsWith(ContentHandler.VersionPrefix, StringComparison.Ordinal))
@@ -26,8 +27,9 @@ public sealed class ContentFrame(Store store, ContentUrls urls, ContentAuth auth
 
         // Private content: put the grant directly into the iframe URL. A redirect through /auth/grant in
         // the iframe needs the application cookie, and the browser possibly does not send it in a cross-site frame.
-        var url = a.Visibility != Visibility.Public && me is not null
-            ? auth.GrantRedirect(a.Slug, me.Id, path)
+        var subject = share is not null ? ShareLinks.SubjectPrefix + share.Id : me?.Id;
+        var url = a.Visibility != Visibility.Public && subject is not null
+            ? auth.GrantRedirect(a.Slug, subject, path)
             : urls.Root(a.Slug) + path.TrimStart('/');
 
         // Use the sandbox only for content that can run scripts (HTML, SVG, XML, the file listing).

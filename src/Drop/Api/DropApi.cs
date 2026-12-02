@@ -11,6 +11,7 @@ public sealed record PatchArtifactRequest(string? Title, string? Visibility, str
 public sealed record TagRequest(string? Name, string? Description);
 
 public sealed record CreateTokenRequest(string? Name, string? Expires);
+public sealed record CreateShareLinkRequest(string? Label, string? Expires, string? Password);
 
 public static class DropApi
 {
@@ -85,6 +86,33 @@ public static class DropApi
             var u = CurrentUser.Require(ctx);
             var a = await LoadManageableAsync(store, slug, u);
             return Results.Json(Dto(await svc.RestoreVersionAsync(u, a, number), urls, ctx));
+        });
+
+        api.MapGet("/artifacts/{slug}/links", async (HttpContext ctx, string slug, Store store, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            return Results.Json(new { links = (await store.ListShareLinksAsync(a.Id)).Select(l => LinkDto(l, urls)) });
+        });
+
+        api.MapPost("/artifacts/{slug}/links", async (HttpContext ctx, string slug, CreateShareLinkRequest body, Store store, ShareLinks shares, ContentUrls urls) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            return Results.Json(LinkDto(await shares.CreateAsync(u, a, body.Label, body.Expires, body.Password), urls), statusCode: 201);
+        });
+
+        api.MapDelete("/artifacts/{slug}/links/{id}", async (HttpContext ctx, string slug, string id, Store store) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            if (!await store.DeleteShareLinkAsync(a.Id, id))
+            {
+                throw new DropException(404, "The share link does not exist.");
+            }
+
+            await store.AuditAsync(u.Id, "share.revoke", a.Slug, id);
+            return Results.NoContent();
         });
 
         api.MapPatch("/artifacts/{slug}", async (HttpContext ctx, string slug, PatchArtifactRequest body, Store store, ContentUrls urls) =>
@@ -233,6 +261,13 @@ public static class DropApi
 
     public static string TokenName(string? name) =>
         string.IsNullOrWhiteSpace(name) ? "token" : name.Trim()[..Math.Min(name.Trim().Length, 100)];
+
+    public static object LinkDto(ShareLinkRow l, ContentUrls urls) => new
+    {
+        id = l.Id, url = urls.Share(l.Token), label = l.Label, password = l.HasPassword,
+        expiresAt = Clock.Iso(l.ExpiresAt), expired = l.IsExpired(Clock.Now()),
+        createdAt = Clock.Iso(l.CreatedAt), uses = l.Uses, lastUsedAt = Clock.Iso(l.LastUsedAt),
+    };
 
     public static long? TokenExpiry(string? expires)
     {

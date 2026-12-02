@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Drop.Pages;
 
 /// <summary>The artifact viewer: the application bar and the content (the official link to share).</summary>
-public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames, Storage.BlobStore blobs) : PageModel
+public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames, Storage.BlobStore blobs, ShareLinks shares) : PageModel
 {
     public ArtifactRow A { get; private set; } = null!;
     public CurrentUser? Me { get; private set; }
@@ -15,6 +15,9 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
     public string FrameUrl { get; private set; } = "";
     public string ShareUrl { get; private set; } = "";
     public string? DownloadUrl { get; private set; }
+
+    /// <summary>The person has access only through a share link (no sign-in, or a user without access).</summary>
+    public bool ViaShare { get; private set; }
 
     /// <summary>
     /// Use the iframe sandbox only for content that can run scripts (HTML, SVG, XML, the file listing).
@@ -44,12 +47,14 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         }
 
         Me = CurrentUser.From(User);
-        if (!Access.CanView(Me, a))
+        ShareLinkRow? share = null;
+        if (!Access.CanView(Me, a) && (share = await shares.FromCookieAsync(HttpContext, a)) is null)
         {
             return Me is null ? Challenge() : NotFound();
         }
 
         A = a;
+        ViaShare = share is not null;
         CanManage = Me is not null && Access.CanManage(Me, a);
 
         // Count the view, but not the views of the owner. A preload of the browser does not count.
@@ -57,7 +62,8 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         {
             await store.CountViewAsync(a.Id);
         }
-        ShareUrl = urls.Viewer(a.Slug);
+        // A person with a share link copies the share link: the viewer link does not work for this person.
+        ShareUrl = share is not null ? urls.Share(share.Token) : urls.Viewer(a.Slug);
 
         // An older version: from ?version=<n>, or from a content path /__drop/v/<n>/… (a redirect of a direct navigation).
         if (version is null && p is not null && p.StartsWith(ContentHandler.VersionPrefix, StringComparison.Ordinal)
@@ -89,7 +95,7 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
             }
         }
 
-        var frame = await frames.BuildAsync(a, Me, p, Version);
+        var frame = await frames.BuildAsync(a, Me, p, Version, share);
         FrameUrl = frame.Url;
         Sandbox = frame.Sandbox;
 

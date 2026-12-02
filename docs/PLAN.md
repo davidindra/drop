@@ -1,6 +1,6 @@
 # drop: development plan
 
-**Status (2026-12-01):** Phases 0 and 1 are complete. drop runs on https://drop.davidindra.cz
+**Status (2026-12-02):** Phases 0, 1, 2 and 3 are complete. drop runs on https://drop.davidindra.cz
 (homelab service `drop-app`, port 33089). The migration from artifact-server and the cleanup
 are complete. From phase 2, the viewer `/v/<id>`, the "files" viewer and the `drop` command are
 complete. The development instance is the svc service `drop-dev` in the devenv.
@@ -238,7 +238,10 @@ docs/                PLAN.md, screenshots/
   the API detail.
 - ✅ Backup and restore: `dotnet Drop.dll backup|restore`, scheduled backups with
   `DROP_BACKUP_DIR` (interval and number of files to keep), the status on the admin page.
-- Links with a password, links with a time limit.
+- ✅ Share links: `/s/<token>` opens one artifact without an account, also a private one; optional
+  password (PBKDF2, a limit for wrong passwords) and expiry; the count of uses; revoke. The detail
+  page, the API (`/api/v1/artifacts/<id>/links`), MCP (`share`, `list_links`, `revoke_link`) and the
+  `drop` command (`share`, `links`, `unshare`).
 
 ### Possible future work (not necessary now, decided 2026-12-01)
 - Sharing with specified users or Authentik groups (today only: only me, signed-in users, public).

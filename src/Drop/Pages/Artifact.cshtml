@@ -83,6 +83,62 @@ else if (Request.Query.ContainsKey("updated"))
 
 @if (Model.CanManage)
 {
+    var newLink = Request.Query["shared"].ToString();
+    <details class="card" id="links" open="@(Model.Links.Count > 0 || newLink.Length > 0)">
+        <summary><h2>@T["Share links"] @if (Model.Links.Count > 0) { <span class="muted small">(@Model.Links.Count)</span> }</h2></summary>
+        <p class="muted small">@T["A share link opens this artifact also for persons without an account, also if the artifact is private. You can set a password and an expiry, and revoke the link at any time."]</p>
+        @if (newLink.Length > 0 && Model.Links.Any(l => l.Id == newLink))
+        {
+            <div class="notice ok">@Icons.Get("check") <span>@T["The share link is ready. Copy it and send it."]</span></div>
+        }
+        @if (Model.Links.Count > 0)
+        {
+            <ul class="files links">
+                @foreach (var l in Model.Links)
+                {
+                    var linkExpired = l.IsExpired(Clock.Now());
+                    var url = Model.Urls.Share(l.Token);
+                    <li class="@(linkExpired ? "dead" : "") @(l.Id == newLink ? "fresh" : "")">
+                        <span class="link-main">
+                            <strong>@(l.Label ?? T["Share link"])</strong>
+                            @if (l.HasPassword) { <span class="badge" title="@T["The link asks for a password."]">@Icons.Get("lock", 12) @T["password"]</span> }
+                            <code class="muted link-url">@url</code>
+                        </span>
+                        <span class="muted small">
+                            @T.Plural((int)l.Uses, "opened {0} time", "opened {0} times")
+                            · @if (linkExpired) { <text>@T["expired"]</text> } else if (l.ExpiresAt is { } ex) { <text>@T["valid until"] <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text> } else { <text>@T["no expiry"]</text> }
+                        </span>
+                        <span class="link-actions">
+                            @if (!linkExpired)
+                            {
+                                <button type="button" class="link" data-copy-text="@url">@Icons.Get("copy", 14) @T["Copy"]</button>
+                            }
+                            <form method="post" asp-page-handler="Unshare" class="inline" data-confirm="@T["Revoke the share link? It stops working immediately."]">
+                                <input type="hidden" name="id" value="@l.Id">
+                                <button class="link danger">@(linkExpired ? T["Delete"] : T["Revoke"])</button>
+                            </form>
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+        <form method="post" asp-page-handler="Share" class="row link-new">
+            <input name="label" maxlength="100" placeholder="@T["For whom (optional)"]" aria-label="@T["Name of the link"]">
+            <select name="expires" aria-label="@T["Link expiry"]">
+                <option value="1h">@T["valid for 1 hour"]</option>
+                <option value="24h">@T["valid for 24 hours"]</option>
+                <option value="7d" selected>@T["valid for 7 days"]</option>
+                <option value="30d">@T["valid for 30 days"]</option>
+                <option value="never">@T["no expiry"]</option>
+            </select>
+            <input name="password" type="password" maxlength="200" autocomplete="new-password" placeholder="@T["Password (optional)"]" aria-label="@T["Password (optional)"]">
+            <button class="primary">@Icons.Get("open") @T["Create a share link"]</button>
+        </form>
+    </details>
+}
+
+@if (Model.CanManage)
+{
     <section class="card" id="replace" data-revealable hidden="@(!Request.Query.ContainsKey("replace"))">
         <div class="card-head">
             <h2>@T["Upload a new version"]</h2>

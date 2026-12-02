@@ -297,7 +297,36 @@
     "You will not see it again.": "znovu ho už neuvidíš.",
     "your tags with their descriptions": "tvoje tagy s popisy",
     "{0} in 7 days · {1} in 30 days · {2} in total": "{0} za 7 dní · {1} za 30 dní · {2} celkem",
-    "{0} to download": "{0} ke stažení"
+    "{0} to download": "{0} ke stažení",
+    "The link does not work": "Odkaz nefunguje",
+    "Protected link": "Chráněný odkaz",
+    "The link is not correct, or it has expired, or the owner revoked it. Ask the person who sent it for a new link.": "Odkaz není správný, vypršela mu platnost, nebo ho vlastník zrušil. Požádej toho, kdo ti ho poslal, o nový.",
+    "The person who shared this link set a password. Type the password to open it.": "Kdo odkaz sdílel, nastavil heslo. Zadej ho a obsah se otevře.",
+    "Too many wrong passwords. Try again after some minutes.": "Příliš mnoho špatných hesel. Zkus to znovu za pár minut.",
+    "The password is not correct.": "Heslo není správné.",
+    "Share links": "Sdílecí odkazy",
+    "A share link opens this artifact also for persons without an account, also if the artifact is private. You can set a password and an expiry, and revoke the link at any time.": "Sdílecí odkaz otevře tento artefakt i lidem bez účtu, a to i když je soukromý. Můžeš nastavit heslo a platnost a odkaz kdykoli zrušit.",
+    "The share link is ready. Copy it and send it.": "Sdílecí odkaz je připravený. Zkopíruj ho a pošli.",
+    "Share link": "Sdílecí odkaz",
+    "The link asks for a password.": "Odkaz se ptá na heslo.",
+    "password": "heslo",
+    "Revoke the share link? It stops working immediately.": "Zrušit sdílecí odkaz? Okamžitě přestane fungovat.",
+    "Delete": "Smazat",
+    "Name of the link": "Název odkazu",
+    "Link expiry": "Platnost odkazu",
+    "valid for 1 hour": "platí 1 hodinu",
+    "valid for 24 hours": "platí 24 hodin",
+    "valid for 7 days": "platí 7 dní",
+    "Password (optional)": "Heslo (volitelné)",
+    "Create a share link": "Vytvořit sdílecí odkaz",
+    "The password is too long (200 characters maximum).": "Heslo je příliš dlouhé (nejvýše 200 znaků).",
+    "The share link does not exist.": "Sdílecí odkaz neexistuje.",
+    "For whom (optional)": "Pro koho (volitelné)",
+    "You see this artifact through a share link.": "Tento artefakt vidíš přes sdílecí odkaz.",
+    "Create a share link for a person without an account (password and expiry are optional).": "Vytvoří sdílecí odkaz pro člověka bez účtu (heslo a platnost jsou volitelné).",
+    "List the share links of an artifact.": "Vypíše sdílecí odkazy artefaktu.",
+    "Revoke a share link.": "Zruší sdílecí odkaz.",
+    "a share link for a person without an account": "sdílecí odkaz pro člověka bez účtu"
   },
   "plurals": {
     "and {0} more": [
@@ -314,6 +343,11 @@
       "{0} soubor",
       "{0} soubory",
       "{0} souborů"
+    ],
+    "opened {0} time": [
+      "otevřen {0}×",
+      "otevřen {0}×",
+      "otevřen {0}×"
     ]
   }
 }

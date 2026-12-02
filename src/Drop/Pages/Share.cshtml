@@ -1,0 +1,30 @@
+@page "/s/{token}"
+@model Drop.Pages.ShareModel
+@{
+    ViewData["Title"] = Model.Invalid ? T["The link does not work"] : T["Protected link"];
+}
+<section class="narrow">
+    @if (Model.Invalid)
+    {
+        <h1>@T["The link does not work"]</h1>
+        <p>@T["The link is not correct, or it has expired, or the owner revoked it. Ask the person who sent it for a new link."]</p>
+    }
+    else
+    {
+        <h1>@Icons.Get("lock", 26) @T["Protected link"]</h1>
+        <p class="muted">@T["The person who shared this link set a password. Type the password to open it."]</p>
+        @if (Model.TooManyAttempts)
+        {
+            <p class="error">@T["Too many wrong passwords. Try again after some minutes."]</p>
+        }
+        else if (Model.WrongPassword)
+        {
+            <p class="error">@T["The password is not correct."]</p>
+        }
+        <form method="post" class="card">
+            <label class="lbl" for="password">@T["Password"]</label>
+            <input id="password" name="password" type="password" autocomplete="off" required autofocus>
+            <button class="primary">@T["Open"]</button>
+        </form>
+    }
+</section>

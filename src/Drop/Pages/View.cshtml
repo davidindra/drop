@@ -32,7 +32,14 @@
         </span>
         <span class="muted small">@a.OwnerName · <time datetime="@Clock.Iso(a.UpdatedAt)">@Clock.Iso(a.UpdatedAt)</time></span>
     </div>
-    <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>
+    @if (Model.ViaShare)
+    {
+        <span class="pill" title="@T["You see this artifact through a share link."]">@Icons.Get("open", 14) @T["Share link"]</span>
+    }
+    else
+    {
+        <span class="pill pill-@a.Visibility" title="@T["Who can see it"]">@Icons.Get(Icons.ForVisibility(a.Visibility), 14) @T[Visibility.Label(a.Visibility)]</span>
+    }
     <div class="vbar-actions">
         <button type="button" class="icon-btn" data-copy-text="@Model.ShareUrl" title="@T["Copy the link"]">@Icons.Get("copy")<span class="lbl-wide">@T["Copy the link"]</span></button>
         @if (Model.DownloadUrl is not null)

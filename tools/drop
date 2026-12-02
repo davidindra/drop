@@ -7,6 +7,10 @@
 #   drop info <id>                           the details (files, versions) as JSON
 #   drop set <id> [--name …] [--public|--users|--private] [--expires 7d|never] [--tags a,b]
 #   drop rm <id>                             delete
+#   drop share <id> [--name …] [--expires 7d] [--password …]
+#                                            a share link: it works without an account, also for a private artifact
+#   drop links <id>                          the share links of an artifact
+#   drop unshare <id> <link-id>              revoke a share link
 #   drop tags                                my tags with their descriptions
 #   drop tag <name> [description]            create a tag, or change its description
 #
@@ -143,6 +147,42 @@ for t in json.load(sys.stdin)["tags"]:
     elif [ "$code" -lt 300 ]; then echo "created: $2"
     else die "$(python3 -c 'import sys,json; print(json.load(open(sys.argv[1])).get("error",""))' "$out" 2>/dev/null || echo "HTTP $code")"; fi
     rm -f "$out" ;;
+
+  share)
+    [ $# -ge 2 ] || die "usage: drop share <id> [--name …] [--expires 7d] [--password …]"
+    id="$2"; shift 2
+    body=$(python3 - "$@" <<'EOF'
+import sys, json
+args, body, i = sys.argv[1:], {}, 0
+while i < len(args):
+    a = args[i]
+    if a in ("--name", "--label"): body["label"] = args[i + 1]; i += 2
+    elif a == "--expires": body["expires"] = args[i + 1]; i += 2
+    elif a == "--password": body["password"] = args[i + 1]; i += 2
+    else: sys.exit("drop: unknown option " + a)
+print(json.dumps(body))
+EOF
+)
+    res=$(call -X POST -H 'Content-Type: application/json' --data "$body" "$API/artifacts/$id/links")
+    printf '%s' "$res" | python3 -c '
+import sys, json
+l = json.load(sys.stdin)
+print(l["url"])
+extra = ["valid until " + l["expiresAt"] if l["expiresAt"] else "no expiry", "password" if l["password"] else "no password", "link-id " + l["id"]]
+print("  " + " · ".join(extra), file=sys.stderr)' ;;
+
+  links)
+    [ $# -ge 2 ] || die "usage: drop links <id>"
+    res=$(call "$API/artifacts/$2/links")
+    printf '%s' "$res" | python3 -c '
+import sys, json
+for l in json.load(sys.stdin)["links"]:
+    state = "expired" if l["expired"] else (l["expiresAt"] or "no expiry")
+    print("%s  %-20s %-9s %4d×  %s  %s" % (l["id"], state, "password" if l["password"] else "-", l["uses"], l["url"], l["label"] or ""))' ;;
+
+  unshare)
+    [ $# -ge 3 ] || die "usage: drop unshare <id> <link-id>"
+    call -X DELETE "$API/artifacts/$2/links/$3" >/dev/null && echo "revoked: $3" ;;
 
   rm)
     [ $# -ge 2 ] || die "usage: drop rm <id>"

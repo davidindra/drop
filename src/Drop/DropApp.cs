@@ -41,6 +41,7 @@ public static class DropApp
         services.AddSingleton<UploadReader>();
         services.AddSingleton<ArtifactService>();
         services.AddSingleton<TokenService>();
+        services.AddSingleton<ShareLinks>();
         services.AddSingleton<ContentUrls>();
         services.AddSingleton<ContentAuth>();
         services.AddSingleton<ContentFrame>();
@@ -86,7 +87,7 @@ public static class DropApp
                 : System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("get"));
         });
         services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools([typeof(Api.McpTools)]);
-        services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/").AllowAnonymousToPage("/Index").AllowAnonymousToPage("/View").AllowAnonymousToPage("/Login").AllowAnonymousToPage("/Denied"));
+        services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/").AllowAnonymousToPage("/Index").AllowAnonymousToPage("/View").AllowAnonymousToPage("/Login").AllowAnonymousToPage("/Denied").AllowAnonymousToPage("/Share"));
 
         var app = builder.Build();
         app.Services.GetRequiredService<Db>().Migrate(app.Logger);

@@ -7,8 +7,11 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Drop.Pages;
 
-public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame frames) : PageModel
+public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame frames, ShareLinks shares) : PageModel
 {
+    /// <summary>The share links (only for a person who can manage the artifact).</summary>
+    public IReadOnlyList<ShareLinkRow> Links { get; private set; } = [];
+
     public ArtifactRow A { get; private set; } = null!;
     public IReadOnlyList<FileRow> Files { get; private set; } = [];
     public IReadOnlyList<VersionRow> Versions { get; private set; } = [];
@@ -48,6 +51,11 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         Files = a.CurrentVersionId is null ? [] : await store.ListFilesAsync(a.CurrentVersionId);
         Versions = await store.ListVersionsAsync(a.Id);
         (ViewDays, ViewTotal) = await store.ViewsAsync(a.Id);
+        if (CanManage)
+        {
+            Links = await store.ListShareLinksAsync(a.Id);
+        }
+
         if (IsOwner && a.Tags.Count > 0)
         {
             TagDescriptions = (await store.ListTagsAsync(me.Id)).ToDictionary(t => t.Name, t => t.Description, StringComparer.OrdinalIgnoreCase);
@@ -64,6 +72,26 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
             new PatchArtifactRequest(title, visibility, null, null, string.IsNullOrEmpty(expires) ? null : expires));
         // from the viewer /v/ back to the viewer (only the local path of this artifact)
         return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
+    }
+
+    public async Task<IActionResult> OnPostShareAsync(string slug, string? label, string? expires, string? password)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await DropApi.LoadManageableAsync(store, slug, me);
+        var link = await shares.CreateAsync(me, a, label, expires, password);
+        return Redirect($"/a/{slug}?shared={link.Id}#links");
+    }
+
+    public async Task<IActionResult> OnPostUnshareAsync(string slug, string id)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        var a = await DropApi.LoadManageableAsync(store, slug, me);
+        if (await store.DeleteShareLinkAsync(a.Id, id))
+        {
+            await store.AuditAsync(me.Id, "share.revoke", a.Slug, id);
+        }
+
+        return Redirect($"/a/{slug}#links");
     }
 
     public async Task<IActionResult> OnPostRestoreAsync(string slug, int number, [FromServices] ArtifactService service)

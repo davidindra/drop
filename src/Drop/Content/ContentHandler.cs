@@ -118,7 +118,7 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
 
 /// <summary>Serves the requests for the artifact content (a separate pipeline branch, outside of the application).</summary>
 public sealed class ContentHandler(
-    DropOptions o, ContentUrls urls, ContentAuth auth, Store store, BlobStore blobs, TokenService tokens, Localization.Text t)
+    DropOptions o, ContentUrls urls, ContentAuth auth, Store store, BlobStore blobs, TokenService tokens, ShareLinks shares, Localization.Text t)
 {
     private const string Sandbox =
         "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation";
@@ -175,8 +175,8 @@ public sealed class ContentHandler(
 
         if (artifact.Visibility != Visibility.Public)
         {
-            var viewer = await ResolveViewerAsync(ctx, m.Slug);
-            if (viewer is null)
+            var (viewer, share) = await ResolveViewerAsync(ctx, artifact);
+            if (viewer is null && share is null)
             {
                 if (TokenService.FromHeader(ctx.Request) is not null)
                 {
@@ -188,7 +188,7 @@ public sealed class ContentHandler(
                 return;
             }
 
-            if (!Access.CanView(viewer, artifact))
+            if (share is null && !Access.CanView(viewer, artifact))
             {
                 await WriteTextAsync(ctx, 403, t["You do not have access to this artifact."]);
                 return;
@@ -244,23 +244,29 @@ public sealed class ContentHandler(
         ctx.Response.Headers.ContentSecurityPolicy = string.IsNullOrEmpty(existing) ? directive : directive + "; " + existing;
     }
 
-    private async Task<CurrentUser?> ResolveViewerAsync(HttpContext ctx, string slug)
+    /// <summary>The user (API token or content cookie), or the share link from the content cookie.</summary>
+    private async Task<(CurrentUser? User, ShareLinkRow? Share)> ResolveViewerAsync(HttpContext ctx, ArtifactRow a)
     {
         var token = TokenService.FromHeader(ctx.Request);
         if (token is not null)
         {
             var u = await tokens.ValidateAsync(token);
-            return u is null ? null : CurrentUser.FromRow(u, viaCookie: false);
+            return (u is null ? null : CurrentUser.FromRow(u, viaCookie: false), null);
         }
 
-        var userId = auth.ReadCookie(ctx, slug);
-        if (userId is null)
+        var subject = auth.ReadCookie(ctx, a.Slug);
+        if (subject is null)
         {
-            return null;
+            return (null, null);
         }
 
-        var user = await store.GetUserAsync(userId);
-        return user is null ? null : CurrentUser.FromRow(user, viaCookie: false);
+        if (subject.StartsWith(ShareLinks.SubjectPrefix, StringComparison.Ordinal))
+        {
+            return (null, await shares.FromSubjectAsync(subject, a));
+        }
+
+        var user = await store.GetUserAsync(subject);
+        return (user is null ? null : CurrentUser.FromRow(user, viaCookie: false), null);
     }
 
     private async Task ServeAsync(HttpContext ctx, ArtifactRow a, string rest, VersionRow? version)

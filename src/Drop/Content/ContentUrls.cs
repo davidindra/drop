@@ -38,6 +38,9 @@ public sealed partial class ContentUrls(DropOptions o, IHttpContextAccessor http
     public string Viewer(string slug, string? inner = null) =>
         $"{AppOrigin()}/v/{slug}" + (string.IsNullOrEmpty(inner) || inner == "/" ? "" : "?p=" + Uri.EscapeDataString(inner));
 
+    /// <summary>A share link (see <see cref="Auth.ShareLinks"/>).</summary>
+    public string Share(string token) => $"{AppOrigin()}/s/{token}";
+
     /// <summary>Who can put the content into an iframe (CSP frame-ancestors): the viewer of the application.</summary>
     public string FrameAncestors() => _sharesAppHost ? "'self'" : o.AppOrigin;
 
