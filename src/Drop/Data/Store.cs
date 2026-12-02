@@ -185,16 +185,19 @@ public sealed class Store(Db db)
     {
         await using var c = await db.OpenAsync();
         var like = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
+        // The search finds the words in the title and in the content (the full-text index).
+        var match = Content.SearchIndex.MatchQuery(search);
         var tagNames = tags?.Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
         var rows = await c.QueryAsync<ArtifactRow>(ArtifactSelect + """
              WHERE a.deleted_at IS NULL
                AND (@ownerId IS NULL OR a.owner_id = @ownerId)
-               AND (@like IS NULL OR a.title LIKE @like OR a.slug LIKE @like)
+               AND (@like IS NULL OR a.title LIKE @like OR a.slug LIKE @like
+                    OR (@match IS NOT NULL AND a.id IN (SELECT artifact_id FROM search_text WHERE search_text MATCH @match)))
                AND (@tagCount = 0 OR (SELECT COUNT(*) FROM artifact_tags x JOIN tags t ON t.id = x.tag_id
                                       WHERE x.artifact_id = a.id AND t.name IN @tagNames) = @tagCount)
              ORDER BY a.updated_at DESC
              LIMIT @limit
-            """, new { ownerId, like, limit, tagNames, tagCount = tagNames.Length });
+            """, new { ownerId, like, match, limit, tagNames, tagCount = tagNames.Length });
         return rows.AsList();
     }
 

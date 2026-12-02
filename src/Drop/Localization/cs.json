@@ -170,7 +170,7 @@
     "Save": "Uložit",
     "Scheduled backups are off. Set DROP_BACKUP_DIR to switch them on, or use the command dotnet Drop.dll backup (see the README).": "Plánované zálohy jsou vypnuté. Zapne je proměnná DROP_BACKUP_DIR; ručně příkaz dotnet Drop.dll backup (viz README).",
     "Search": "Hledat",
-    "Search by title…": "Hledat podle názvu…",
+    "Search in titles and content…": "Hledat v názvech i obsahu…",
     "select a full folder": "vybrat celou složku",
     "Select files to upload": "Vybrat soubory k nahrání",
     "Select other files": "Vybrat jiné",

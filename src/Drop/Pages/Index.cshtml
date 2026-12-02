@@ -31,7 +31,7 @@ else
             <form method="get">
                 @if (Model.All) { <input type="hidden" name="all" value="true"> }
                 @foreach (var tg in Model.Tags) { <input type="hidden" name="tag" value="@tg"> }
-                <input type="search" name="q" value="@Model.Q" placeholder="@T["Search by title…"]" aria-label="@T["Search"]">
+                <input type="search" name="q" value="@Model.Q" placeholder="@T["Search in titles and content…"]" aria-label="@T["Search"]">
             </form>
         </div>
     </div>
@@ -77,6 +77,10 @@ else
                                 @if (expired) { <text> · <strong>@T["expired"]</strong></text> }
                                 else if (a.ExpiresAt is { } ex) { <text> · @T["expires"] <time datetime="@Clock.Iso(ex)">@Clock.Iso(ex)</time></text> }
                             </span>
+                            @if (Model.Hits.TryGetValue(a.Id, out var hit))
+                            {
+                                <span class="item-hit"><span class="item-hit-path">@hit.Path</span> @Html.Raw(SearchIndex.SnippetHtml(hit.Snippet))</span>
+                            }
                         </span>
                     </a>
                     @if (a.OwnerId == Model.Me.Id && a.Tags.Count > 0)

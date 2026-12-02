@@ -16,7 +16,7 @@ public static class OpenApiSetup
     private static readonly Dictionary<string, (string Summary, string? Description)> Docs = new()
     {
         ["GET /api/v1/me"] = ("The current user", null),
-        ["GET /api/v1/artifacts"] = ("List my artifacts", "Newest first. `q` searches in the titles, `tag` (more times) gives only artifacts with all these tags. `all=true` lists the artifacts of all users (admins only)."),
+        ["GET /api/v1/artifacts"] = ("List my artifacts", "Newest first. `q` searches in the titles and in the text of the content (all words must occur), `tag` (more times) gives only artifacts with all these tags. `all=true` lists the artifacts of all users (admins only)."),
         ["POST /api/v1/artifacts"] = ("Upload a new artifact", "Send the files as multipart/form-data (field `files`, more times; the file name is the path), or one .zip/.tar.gz archive as the body. A folder with `index.html`, or one HTML file, becomes a site."),
         ["GET /api/v1/artifacts/{slug}"] = ("Get an artifact with its files and versions", "`views` (the view statistics) is only for persons who can manage the artifact."),
         ["PUT /api/v1/artifacts/{slug}"] = ("Upload a new version", "The same body as the upload of a new artifact. The new files replace all old files; the link stays the same."),

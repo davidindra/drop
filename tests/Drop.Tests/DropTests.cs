@@ -603,6 +603,49 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task Search_finds_words_in_the_content_of_the_current_version()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, alice) = await app.UserWithTokenAsync("alice");
+        var (_, bob) = await app.UserWithTokenAsync("bob");
+        var c = app.Client();
+        async Task<string[]> Find(string q, string token) =>
+            (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, "/api/v1/artifacts?q=" + Uri.EscapeDataString(q), token)), HttpStatusCode.OK))
+                .GetProperty("artifacts").EnumerateArray().Select(a => a.GetProperty("id").GetString()!).ToArray();
+
+        var site = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?title=Quarter", alice,
+            TestApp.Multipart(("index.html", "<html><head><style>.zebra{}</style><script>var giraffe = 1;</script></head><body><p>Revenue grew in Prost\u011bjov &amp; Brno</p></body></html>")))),
+            HttpStatusCode.Created)).GetProperty("id").GetString()!;
+        var notes = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", alice,
+            TestApp.Multipart(("notes.md", "# Meeting\nThe budget for the playground is ready."), ("photo.png", "not text")))),
+            HttpStatusCode.Created)).GetProperty("id").GetString()!;
+
+        Assert.Equal([site], await Find("revenue", alice));
+        Assert.Equal([site], await Find("prostejov", alice)); // without the diacritics
+        Assert.Equal([site], await Find("brn", alice));        // a prefix
+        Assert.Empty(await Find("giraffe", alice));            // scripts and styles are not text
+        Assert.Empty(await Find("zebra", alice));
+        Assert.Equal([notes], await Find("budget playground", alice));
+        Assert.Empty(await Find("budget revenue", alice));     // all words must occur in one file
+        Assert.Equal([site], await Find("Quarter", alice));     // the title still works
+        Assert.Empty(await Find("revenue", bob));               // only own artifacts
+        await Find("\"budget\" OR NEAR(", alice); // the FTS5 syntax in the text does not cause an error
+
+        // a new version replaces the text
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, $"/api/v1/artifacts/{notes}", alice,
+            TestApp.Multipart(("notes.md", "The swimming pool is closed.")))), HttpStatusCode.OK);
+        Assert.Empty(await Find("budget", alice));
+        Assert.Equal([notes], await Find("swimming", alice));
+
+        // the web list shows where the words are
+        var web = app.Client();
+        await TestApp.LoginAsync(web, "alice");
+        var html = await web.GetStringAsync("/?q=swimming");
+        Assert.Contains("notes.md", html);
+        Assert.Contains("<mark>swimming</mark>", html);
+    }
+
+    [Fact]
     public async Task Tags_are_private_to_the_owner_and_filter_the_list()
     {
         await using var app = await TestApp.StartAsync();

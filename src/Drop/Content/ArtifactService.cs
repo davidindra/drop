@@ -11,7 +11,7 @@ namespace Drop.Content;
 public sealed record ArtifactInput(string? Title, string? Visibility, string? Kind, string? Entry, TimeSpan? ExpiresIn, bool NeverExpire, IReadOnlyList<string>? Tags = null);
 
 /// <summary>Creates artifacts and versions. Finds the kind (site or files) and the entry file.</summary>
-public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options, Localization.Text t)
+public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions options, Localization.Text t, SearchIndex search)
 {
     private const string SlugAlphabet = "abcdefghijkmnpqrstuvwxyz23456789";
     private const int SlugLength = 10;
@@ -95,6 +95,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
             await store.SetArtifactTagsAsync(artifactId, user.Id, tags);
         }
 
+        await search.IndexAsync(artifactId);
         await store.AuditAsync(user.Id, "artifact.create", slug, $"{upload.Items.Count} files, {via}");
         return (await store.GetArtifactBySlugAsync(slug))!;
     }
@@ -130,6 +131,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
             await store.SetArtifactTagsAsync(artifact.Id, artifact.OwnerId, tags);
         }
 
+        await search.IndexAsync(artifact.Id);
         await store.AuditAsync(user.Id, "artifact.version", artifact.Slug, $"v{number}, {upload.Items.Count} files, {via}");
         return (await store.GetArtifactBySlugAsync(artifact.Slug))!;
     }
@@ -158,6 +160,7 @@ public sealed class ArtifactService(Store store, BlobStore blobs, DropOptions op
         await c.ExecuteAsync("UPDATE artifacts SET current_version_id = @versionId, updated_at = @now WHERE id = @id",
             new { versionId, now, id = artifact.Id }, tx);
         await tx.CommitAsync();
+        await search.IndexAsync(artifact.Id);
         await store.AuditAsync(user.Id, "artifact.restore", artifact.Slug, $"v{number} -> v{next}");
         return (await store.GetArtifactBySlugAsync(artifact.Slug))!;
     }

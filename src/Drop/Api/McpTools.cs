@@ -87,7 +87,7 @@ public static class McpTools
 
     [McpServerTool(Name = "list", ReadOnly = true), Description("List the artifacts of the user, the newest first.")]
     public static async Task<object> List(IHttpContextAccessor http, Store store, ContentUrls urls,
-        [Description("Search in the titles (optional).")] string? query = null,
+        [Description("Words to find in the titles and in the text of the content (optional). All words must occur.")] string? query = null,
         [Description("Only artifacts with all these tags (optional).")] string[]? tags = null)
     {
         var u = User(http);

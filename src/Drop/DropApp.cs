@@ -51,6 +51,8 @@ public static class DropApp
         services.AddSingleton<ScheduledBackup>();
         services.AddHostedService(sp => sp.GetRequiredService<ScheduledBackup>());
         services.AddSingleton<ContentHandler>();
+        services.AddSingleton<SearchIndex>();
+        services.AddHostedService(sp => sp.GetRequiredService<SearchIndex>());
         services.AddDropOpenApi();
 
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = options.MaxUploadBytes + 1024 * 1024);

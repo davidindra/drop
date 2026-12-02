@@ -8,6 +8,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - Visibility: **only me** (default), **signed-in users** or **public**.
 - Share links for persons without an account, also for a private artifact. A link can have a password and an expiry, and you can revoke it.
 - A new version of the content keeps the same link. Older versions can be shown and restored.
+- Full-text search in the titles and in the content (text files, HTML, Markdown, Jupyter notebooks).
 - Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
 - Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
 - The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
@@ -75,6 +76,12 @@ content then sets a cookie that is valid only for that artifact. The viewer `/v/
 directly into the iframe URL. An API client can get the content directly with
 `Authorization: Bearer`. The API response contains `url` (the viewer), `contentUrl` (the content
 root) and, for one file, `fileUrl`.
+
+**Search.** An SQLite FTS5 index contains the text of the current version of each artifact: text
+files, HTML without scripts, styles and tags, and the cells of Jupyter notebooks. The search
+ignores diacritics and finds word prefixes. A new version replaces the text in the index. At the
+start, drop indexes the artifacts that are not in the index yet. The limits are 512 KB of text for
+each file and 4 MB for each artifact.
 
 **Share links.** A share link `<APP_URL>/s/<token>` opens one artifact without a sign-in. The token
 has 143 random bits. With a password, the page asks for it first and does not show the title.
@@ -159,7 +166,7 @@ curl -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: application/json' 
 |---|---|---|
 | `POST` | `/api/v1/artifacts` | a new artifact: multipart `files`, or a body with `application/zip`, `application/gzip` (tar.gz), `application/x-tar` |
 | `PUT`/`POST` | `/api/v1/put/{name}` | a new artifact from one file in the body |
-| `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search, `?tag=` filter (all tags must match), `?all=true` for admins) |
+| `GET` | `/api/v1/artifacts` | my artifacts (`?q=` search in the titles and the content, `?tag=` filter (all tags must match), `?all=true` for admins) |
 | `GET` | `/api/v1/artifacts/{id}` | details, files, versions |
 | `PUT` | `/api/v1/artifacts/{id}` | a new version (the same formats as POST) |
 | `POST` | `/api/v1/artifacts/{id}/versions/{n}/restore` | restore version n as a new version |

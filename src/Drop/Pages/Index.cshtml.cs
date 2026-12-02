@@ -1,15 +1,19 @@
 using Drop.Auth;
+using Drop.Content;
 using Drop.Data;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Drop.Pages;
 
-public sealed class IndexModel(Store store) : PageModel
+public sealed class IndexModel(Store store, SearchIndex search) : PageModel
 {
     public CurrentUser? Me { get; private set; }
     public IReadOnlyList<ArtifactRow> Artifacts { get; private set; } = [];
     public bool All { get; private set; }
     public string? Q { get; private set; }
+
+    /// <summary>The place in the content where the search found the words, for each artifact (empty without a search).</summary>
+    public IReadOnlyDictionary<string, SearchHit> Hits { get; private set; } = new Dictionary<string, SearchHit>();
 
     /// <summary>The tag filter (all tags must match). Tags are private, thus the filter finds only own artifacts.</summary>
     public IReadOnlyList<string> Tags { get; private set; } = [];
@@ -32,6 +36,7 @@ public sealed class IndexModel(Store store) : PageModel
         All = all && Me.IsAdmin && Tags.Count == 0;
         Q = q;
         Artifacts = await store.ListArtifactsAsync(All ? null : Me.Id, q, Tags);
+        Hits = await search.SnippetsAsync(q, Artifacts.Select(a => a.Id).ToList());
         TagDescriptions = (await store.ListTagsAsync(Me.Id)).ToDictionary(t => t.Name, t => t.Description, StringComparer.OrdinalIgnoreCase);
     }
 
