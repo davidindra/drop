@@ -13,7 +13,14 @@ public static class Avatars
     private const int MaxBytes = 2 * 1024 * 1024;
 
     /// <summary>The image as WebP, or null if the claim does not give a usable raster image.</summary>
-    public static async Task<byte[]?> LoadAsync(string picture, HttpClient http, CancellationToken ct)
+    public static async Task<byte[]?> LoadAsync(string picture, HttpClient http, CancellationToken ct) =>
+        (await TryLoadAsync(picture, null, http, ct)).Image;
+
+    /// <summary>
+    /// Get the image as WebP. If there is no image, <c>Problem</c> tells why; the log shows it to the administrator.
+    /// A relative URL (Authentik sends one for its default picture) is resolved against <paramref name="baseUri"/>.
+    /// </summary>
+    public static async Task<(byte[]? Image, string? Problem)> TryLoadAsync(string picture, Uri? baseUri, HttpClient http, CancellationToken ct)
     {
         byte[]? raw;
         if (picture.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
@@ -21,7 +28,7 @@ public static class Avatars
             var comma = picture.IndexOf(',', StringComparison.Ordinal);
             if (comma < 0 || !picture[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
             {
-                return null; // not base64, thus not a raster image
+                return (null, $"a data: URI without base64 ({Describe(picture)})");
             }
 
             try
@@ -30,15 +37,20 @@ public static class Avatars
             }
             catch (FormatException)
             {
-                return null;
+                return (null, "a data: URI with bad base64");
             }
         }
-        else if (Uri.TryCreate(picture, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+        else if (Resolve(picture, baseUri) is { } uri)
         {
             using var res = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!res.IsSuccessStatusCode || res.Content.Headers.ContentLength > MaxBytes)
+            if (!res.IsSuccessStatusCode)
             {
-                return null;
+                return (null, $"HTTP {(int)res.StatusCode} from {uri.GetLeftPart(UriPartial.Path)}");
+            }
+
+            if (res.Content.Headers.ContentLength > MaxBytes)
+            {
+                return (null, "the image is too large");
             }
 
             await using var stream = await res.Content.ReadAsStreamAsync(ct);
@@ -49,7 +61,7 @@ public static class Avatars
             {
                 if (buffer.Length + n > MaxBytes)
                 {
-                    return null;
+                    return (null, "the image is too large");
                 }
 
                 buffer.Write(chunk, 0, n);
@@ -59,11 +71,41 @@ public static class Avatars
         }
         else
         {
+            return (null, $"not a URL or a data: URI ({Describe(picture)})");
+        }
+
+        if (raw.Length is 0 or > MaxBytes)
+        {
+            return (null, "the image is empty or too large");
+        }
+
+        return Normalize(raw) is { } image
+            ? (image, null)
+            : (null, $"not a raster image ({Describe(picture)}); for example, SVG is not accepted");
+    }
+
+    private static Uri? Resolve(string picture, Uri? baseUri)
+    {
+        if (!Uri.TryCreate(picture, UriKind.RelativeOrAbsolute, out var uri))
+        {
             return null;
         }
 
-        return raw.Length is > 0 and <= MaxBytes ? Normalize(raw) : null;
+        if (!uri.IsAbsoluteUri)
+        {
+            if (baseUri is null || !picture.StartsWith('/'))
+            {
+                return null;
+            }
+
+            uri = new Uri(baseUri, uri);
+        }
+
+        return uri.Scheme is "http" or "https" ? uri : null;
     }
+
+    /// <summary>The start of the claim for the log. A data: URI can be very long.</summary>
+    private static string Describe(string picture) => picture.Length <= 60 ? picture : picture[..60] + "...";
 
     /// <summary>Crop the center square, resize it to <see cref="Size"/> and encode it as WebP.</summary>
     public static byte[]? Normalize(byte[] raw)

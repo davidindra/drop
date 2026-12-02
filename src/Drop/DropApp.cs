@@ -299,7 +299,7 @@ public static class DropApp
 
         var store = ctx.HttpContext.RequestServices.GetRequiredService<Store>();
         var user = await store.UpsertUserAsync("oidc", sub, username, p.FindFirstValue("name"), email, isAdmin);
-        await UpdateAvatarAsync(ctx.HttpContext, store, user, p.FindFirstValue("picture"));
+        await UpdateAvatarAsync(ctx.HttpContext, store, user, p.FindFirstValue("picture"), new Uri(options.Oidc!.Issuer));
         await store.AuditAsync(user.Id, "login", "oidc");
         ctx.Principal = DropClaims.Principal(user, Schemes.Cookie);
     }
@@ -308,10 +308,12 @@ public static class DropApp
     /// Keep a copy of the profile picture from the claim "picture". If the identity provider does not send
     /// the claim, remove the picture. If the download fails, keep the old picture: the sign-in must not fail.
     /// </summary>
-    private static async Task UpdateAvatarAsync(HttpContext http, Store store, UserRow user, string? picture)
+    private static async Task UpdateAvatarAsync(HttpContext http, Store store, UserRow user, string? picture, Uri issuer)
     {
+        var logger = http.RequestServices.GetRequiredService<ILogger<UserRow>>();
         if (string.IsNullOrWhiteSpace(picture))
         {
+            logger.LogInformation("The ID token of the user {User} has no claim \"picture\"; the header shows the initial", user.Id);
             if (user.AvatarAt is not null)
             {
                 user.AvatarAt = await store.SetAvatarAsync(user.Id, null);
@@ -323,14 +325,20 @@ public static class DropApp
         try
         {
             var client = http.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Avatars));
-            if (await Avatars.LoadAsync(picture, client, http.RequestAborted) is { } image)
+            var (image, problem) = await Avatars.TryLoadAsync(picture, issuer, client, http.RequestAborted);
+            if (image is not null)
             {
                 user.AvatarAt = await store.SetAvatarAsync(user.Id, image);
+                logger.LogInformation("The profile picture of the user {User} is updated", user.Id);
+            }
+            else
+            {
+                logger.LogWarning("The profile picture of the user {User} is not usable: {Problem}", user.Id, problem);
             }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            http.RequestServices.GetRequiredService<ILogger<UserRow>>().LogWarning(e, "The profile picture of the user {User} is not available", user.Id);
+            logger.LogWarning(e, "The profile picture of the user {User} is not available", user.Id);
         }
     }
 
