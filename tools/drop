@@ -3,6 +3,9 @@
 #
 #   drop <file|directory> [--name "…"] [--users|--public] [--tag x]… [--expires 7d] [--entry index.html]
 #   drop <file|directory> --update <id>     a new version; the link stays the same
+#   drop watch <file|directory> [--update <id>] [options]
+#                                            upload a new version after each change (a new artifact without --update);
+#                                            the viewer link with ?live=1 loads each new version automatically
 #   drop ls [search]                         my artifacts
 #   drop info <id>                           the details (files, versions) as JSON
 #   drop set <id> [--name …] [--public|--users|--private] [--expires 7d|never] [--tags a,b]
@@ -88,6 +91,30 @@ parse_opts() {
       *) [ -z "${TARGET:-}" ] || die "give only one path (put more files into a directory)"; TARGET="$1"; shift ;;
     esac
   done
+}
+
+# upload TARGET as a new artifact, or as a new version of UPDATE; print the API response
+upload_target() {
+  local method url q
+  if [ -n "$UPDATE" ]; then method=PUT; url="$API/artifacts/$UPDATE"; else method=POST; url="$API/artifacts"; fi
+  q="${QUERY#&}"; [ -n "$q" ] && url="$url?$q"
+  if [ -d "$TARGET" ]; then
+    # a directory as tar.gz (the content of the directory, not the directory itself; without .git and .DS_Store)
+    tar -C "$TARGET" --exclude='./.git' --exclude='.DS_Store' -czf - . \
+      | call -X "$method" -H 'Content-Type: application/gzip' --data-binary @-  "$url"
+  else
+    call -X "$method" -F "files=@$TARGET;filename=$(basename "$TARGET")" "$url"
+  fi
+}
+
+# a short text that changes when a file in TARGET changes (names, sizes, times)
+fingerprint() {
+  if find "$TARGET" -maxdepth 0 -printf '' 2>/dev/null; then
+    find "$TARGET" -name .git -prune -o -type f -printf '%P %s %T@\n' | sort | cksum
+  else
+    # BSD find (macOS) has no -printf: use the checksums of the files
+    find "$TARGET" -name .git -prune -o -type f -print0 | sort -z | xargs -0 cksum | cksum
+  fi
 }
 
 cmd="${1:-}"
@@ -188,19 +215,37 @@ for l in json.load(sys.stdin)["links"]:
     [ $# -ge 2 ] || die "usage: drop rm <id>"
     call -X DELETE "$API/artifacts/$2" >/dev/null && echo "deleted: $2" ;;
 
+  watch)
+    shift
+    TARGET=""; UPDATE=""
+    parse_opts "$@"
+    [ -n "$TARGET" ] || die "usage: drop watch <file|directory> [--update <id>] [--name …] [--public|--users]"
+    [ -e "$TARGET" ] || die "$TARGET does not exist"
+    if [ -z "$UPDATE" ]; then
+      res=$(upload_target)
+      UPDATE=$(printf '%s' "$res" | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
+    fi
+    echo "$SERVER/v/$UPDATE?live=1"
+    echo "  watching $TARGET; each change uploads a new version of $UPDATE (Ctrl+C stops)" >&2
+    last=$(fingerprint)
+    while sleep 1; do
+      now=$(fingerprint)
+      [ "$now" = "$last" ] && continue
+      # wait until the files stop changing (an editor or a build writes more files)
+      while sleep 1; do next=$(fingerprint); [ "$next" = "$now" ] && break; now="$next"; done
+      last="$now"
+      if res=$(upload_target 2>&1); then
+        printf '%s' "$res" | python3 -c 'import sys, json, time; a = json.load(sys.stdin); print(time.strftime("%H:%M:%S"), "version", a["version"], file=sys.stderr)'
+      else
+        echo "$(date +%H:%M:%S) the upload failed: $res" >&2
+      fi
+    done ;;
+
   *)
     TARGET=""; UPDATE=""
     parse_opts "$@"
     [ -n "$TARGET" ] || die "the file or directory is missing (drop --help)"
     [ -e "$TARGET" ] || die "$TARGET does not exist"
-    if [ -n "$UPDATE" ]; then method=PUT; url="$API/artifacts/$UPDATE"; else method=POST; url="$API/artifacts"; fi
-    q="${QUERY#&}"; [ -n "$q" ] && url="$url?$q"
-    if [ -d "$TARGET" ]; then
-      # a directory as tar.gz (the content of the directory, not the directory itself; without .git and .DS_Store)
-      res=$(tar -C "$TARGET" --exclude='./.git' --exclude='.DS_Store' -czf - . \
-        | call -X "$method" -H 'Content-Type: application/gzip' --data-binary @- "$url")
-    else
-      res=$(call -X "$method" -F "files=@$TARGET;filename=$(basename "$TARGET")" "$url")
-    fi
+    res=$(upload_target)
     printf '%s' "$res" | show ;;
 esac

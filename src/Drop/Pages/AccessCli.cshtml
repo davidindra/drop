@@ -22,6 +22,7 @@ read -rs DROP_TOKEN &amp;&amp; printf '%s\n' "$DROP_TOKEN" &gt; ~/.config/drop/t
     <pre>drop report.pdf                         # @T["prints the link"]
 drop ./dist --name "Dashboard" --users  # @T["a site, for signed-in users"]
 drop ./dist --update &lt;id&gt;               # @T["a new version, the same link"]
+drop watch ./dist --update &lt;id&gt;         # @T["a new version after each change; the viewer loads it"]
 drop ./dist --tag report --tag 2026     # @T["with tags"]
 drop tags                               # @T["your tags with their descriptions"]
 drop tag report "Weekly reports"        # @T["create a tag or change its description"]

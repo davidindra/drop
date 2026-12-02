@@ -328,7 +328,11 @@
     "Revoke a share link.": "Zruší sdílecí odkaz.",
     "a share link for a person without an account": "sdílecí odkaz pro člověka bez účtu",
     "The diagram has an error: {0}": "Diagram obsahuje chybu: {0}",
-    "Only the first {0} rows are shown.": "Zobrazeno je jen prvních {0} řádků."
+    "Only the first {0} rows are shown.": "Zobrazeno je jen prvních {0} řádků.",
+    "Load a new version automatically": "Automaticky načíst novou verzi",
+    "A new version loads automatically": "Nová verze se načte automaticky",
+    "The automatic load is off": "Automatické načítání je vypnuté",
+    "a new version after each change; the viewer loads it": "nová verze po každé změně, prohlížeč ji načte sám"
   },
   "plurals": {
     "and {0} more": [

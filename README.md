@@ -12,6 +12,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
 - Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
 - The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
+  The viewer tells about a new version, or loads it automatically (with `drop watch`, a site changes in the browser while you edit it).
 - A "files" artifact shows a gallery with a lightbox, players for video and audio, and previews: Markdown (also with Mermaid diagrams), source code with highlighting, CSV and TSV as a table, JSON with indentation, and Jupyter notebooks.
 - One container, SQLite and files on disk. The user interface is in English and Czech.
 
@@ -209,6 +210,7 @@ claude mcp add --transport http drop https://drop.example.com/mcp --header "Auth
 drop report.pdf                      # prints https://drop.example.com/v/<id>
 drop ./dist --name "Dashboard" --public
 drop ./dist --update <id>            # a new version; the link stays the same
+drop watch ./dist --update <id>      # a new version after each change; <APP_URL>/v/<id>?live=1 loads it
 drop ./dist --tag report --tag 2026  # tags; a new name creates a tag
 drop tags · drop tag report "Weekly reports"
 drop ls · drop info <id> · drop set <id> --private · drop rm <id>

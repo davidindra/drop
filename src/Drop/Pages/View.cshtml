@@ -46,6 +46,10 @@
         {
             <a class="icon-btn" href="@Model.DownloadUrl" title="@T["Download"]">@Icons.Get("download")<span class="lbl-wide">@T["Download"]</span></a>
         }
+        @if (Model.Version is null)
+        {
+            <button type="button" class="icon-btn live-btn" data-live="@a.Slug" aria-pressed="false" title="@T["Load a new version automatically"]">@Icons.Get("refresh")</button>
+        }
         @if (!Model.FilesMode)
         {
             <button type="button" class="icon-btn" data-fullscreen title="@T["Full screen"]">@Icons.Get("expand")</button>

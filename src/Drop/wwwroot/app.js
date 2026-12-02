@@ -65,11 +65,27 @@
 
   // Viewer: ask for the current version each minute while the page is visible. If a newer version
   // exists, show a link next to the title. The link loads the page again with the new version.
+  // With the automatic refresh (the button, or ?live=1), ask every 3 seconds and load the new version
+  // immediately. This helps while an agent or "drop watch" uploads new versions of a site.
   const vnew = document.querySelector("[data-version-check]");
+  const liveBtn = document.querySelector("[data-live]");
   if (vnew) {
     const shown = Number(vnew.dataset.version);
+    const liveKey = "drop-live:" + (liveBtn?.dataset.live ?? "");
+    const params = new URLSearchParams(location.search);
+    let live = params.get("live") === "1";
+    try { live ||= localStorage.getItem(liveKey) === "1"; } catch { /* no storage: the button still works for this page */ }
     let timer;
-    const check = async () => {
+    const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(check, ms); };
+    const setLive = (on, tell) => {
+      live = on;
+      try { on ? localStorage.setItem(liveKey, "1") : localStorage.removeItem(liveKey); } catch { }
+      if (liveBtn) { liveBtn.setAttribute("aria-pressed", String(on)); liveBtn.classList.toggle("on", on); }
+      if (tell) toast(on ? t("A new version loads automatically") : t("The automatic load is off"));
+      if (!on && params.has("live")) { params.delete("live"); history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "")); }
+      schedule(on ? 3000 : 60000);
+    };
+    async function check() {
       clearTimeout(timer);
       if (document.hidden) return;
       try {
@@ -78,15 +94,17 @@
         if (res.ok) {
           const state = await res.json();
           if (state.version > shown) {
+            if (live) { location.reload(); return; }
             vnew.querySelector("span").textContent = t("New version {0}", state.version);
             vnew.title = t("A newer version exists. Click to show it.");
             vnew.hidden = false;
           }
         }
       } catch { /* the network is not available; try again later */ }
-      timer = setTimeout(check, 60000);
-    };
-    timer = setTimeout(check, 60000);
+      schedule(live ? 3000 : 60000);
+    }
+    liveBtn?.addEventListener("click", () => setLive(!live, true));
+    setLive(live, false);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   }
 
