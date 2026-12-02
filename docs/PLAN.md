@@ -242,11 +242,23 @@ docs/                PLAN.md, screenshots/
   password (PBKDF2, a limit for wrong passwords) and expiry; the count of uses; revoke. The detail
   page, the API (`/api/v1/artifacts/<id>/links`), MCP (`share`, `list_links`, `revoke_link`) and the
   `drop` command (`share`, `links`, `unshare`).
+- ✅ Full-text search in the content (SQLite FTS5): text files, HTML without tags, notebooks; the
+  list shows the file and the text with the found words.
+- ✅ More previews in the "files" viewer: CSV and TSV as a table, JSON with indentation, JSON Lines,
+  Jupyter notebooks, Mermaid diagrams (Markdown and `.mmd`).
+- ✅ Automatic load of a new version in the viewer (`?live=1` or the button) and `drop watch`.
+- ✅ Activity log for admins (`/admin/audit`, filters by the action group and the user).
+- ✅ Link previews (Open Graph) for public artifacts and share links; preview robots do not use a
+  share link.
 
 ### Possible future work (not necessary now, decided 2026-12-01)
 - Sharing with specified users or Authentik groups (today only: only me, signed-in users, public).
 - Quotas per user.
 - Custom domain for an artifact (CNAME).
+- A custom short name instead of the random ID (`/v/q4-report`).
+- A comparison of two versions (a diff for text and HTML).
+- Comments on an artifact, also from persons with a share link.
+- Notifications (ntfy or a webhook) when somebody opens a share link or adds a comment.
 
 ## Migration from artifact-server (complete, 2026-12-01)
 
