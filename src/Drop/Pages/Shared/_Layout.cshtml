@@ -46,7 +46,7 @@
                     <div class="menu-panel">
                         <div class="who">
                             <span class="avatar" aria-hidden="true">@(string.IsNullOrEmpty(me.Name) ? "?" : char.ToUpperInvariant(me.Name[0]).ToString())</span>
-                            <span class="who-name"><strong>@me.Name</strong>@if (me.IsAdmin) { <span class="badge">@T["admin"]</span> }</span>
+                            <span class="who-name"><strong>@me.Name</strong>@if (me.IsAdmin) { <span class="who-role">@T["admin"]</span> }</span>
                         </div>
                         <div class="menu-sep"></div>
                         <div class="menu-row"><span class="menu-label">@Icons.Get("globe") @T["Language"]</span><partial name="_LangSwitch" model="here" /></div>

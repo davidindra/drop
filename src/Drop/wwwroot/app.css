@@ -45,7 +45,8 @@ pre { background: var(--soft); border-radius: 8px; padding: .7rem .9rem; overflo
 .usermenu .menu-sep { margin: .45rem -.45rem; }
 .usermenu .who { display: flex; align-items: center; gap: .65rem; padding: .45rem .5rem .2rem; }
 .usermenu .who .avatar { width: 36px; height: 36px; font-size: 1rem; flex: none; }
-.usermenu .who-name { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.usermenu .who-name { display: flex; flex-direction: column; gap: .15rem; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.usermenu .who-role { font-size: .8rem; color: var(--muted); }
 .usermenu .menu-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .3rem .5rem; }
 .usermenu .menu-label, .usermenu .menu-item { display: flex; align-items: center; gap: .6rem; }
 .usermenu .menu-label svg, .usermenu .menu-item svg { width: 18px; height: 18px; color: var(--muted); }
