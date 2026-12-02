@@ -12,7 +12,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
 - Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
 - The link opens a viewer with a bar (title, author, copy, download). The content runs in an iframe.
-- A "files" artifact shows a gallery with a lightbox, players for video and audio, and text previews.
+- A "files" artifact shows a gallery with a lightbox, players for video and audio, and previews: Markdown (also with Mermaid diagrams), source code with highlighting, CSV and TSV as a table, JSON with indentation, and Jupyter notebooks.
 - One container, SQLite and files on disk. The user interface is in English and Czech.
 
 ![Overview of the artifacts](docs/screenshots/overview.png)
@@ -264,3 +264,5 @@ and examines the archive, thus a bad archive does not change the data.
 ## License
 
 [MIT](LICENSE)
+
+The file `src/Drop/Vendor/mermaid-*.min.js.gz` is [Mermaid](https://github.com/mermaid-js/mermaid) (MIT, see `src/Drop/Vendor/mermaid.LICENSE`). drop sends it only to pages with a diagram.

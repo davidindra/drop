@@ -90,6 +90,32 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   }
 
+  // Mermaid diagrams in Markdown (```mermaid) and in .mmd files. The server gives the script URL only if the page has a diagram.
+  const mermaidUrl = document.body.dataset.mermaid;
+  const diagrams = [...document.querySelectorAll("code.language-mermaid")];
+  if (mermaidUrl && diagrams.length) {
+    const script = Object.assign(document.createElement("script"), { src: mermaidUrl });
+    script.addEventListener("load", async () => {
+      const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      // "strict" removes HTML and click handlers from the diagram text.
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default" });
+      let n = 0;
+      for (const code of diagrams) {
+        const pre = code.closest("pre") ?? code;
+        try {
+          const { svg } = await window.mermaid.render(`drop-mermaid-${n++}`, code.textContent);
+          const box = Object.assign(document.createElement("div"), { className: "mermaid-diagram" });
+          box.innerHTML = svg;
+          pre.replaceWith(box);
+        } catch (e) {
+          pre.classList.add("mermaid-error");
+          pre.title = t("The diagram has an error: {0}", e?.message ?? e);
+        }
+      }
+    });
+    document.head.append(script);
+  }
+
   // The menu below the cogwheel: close it with a click outside or with Esc.
   for (const m of document.querySelectorAll("details[data-menu]")) {
     document.addEventListener("click", (e) => { if (m.open && !m.contains(e.target)) m.open = false; });

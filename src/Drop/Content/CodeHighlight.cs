@@ -18,6 +18,9 @@ public static class CodeHighlight
         [".mjs"] = LanguageId.JavaScript,
         [".cjs"] = LanguageId.JavaScript,
         [".json"] = LanguageId.JavaScript,
+        [".jsonl"] = LanguageId.JavaScript,
+        [".ndjson"] = LanguageId.JavaScript,
+        [".ipynb"] = LanguageId.JavaScript,
         [".ts"] = LanguageId.TypeScript,
         [".tsx"] = LanguageId.TypeScript,
         [".html"] = LanguageId.Html,
@@ -46,8 +49,15 @@ public static class CodeHighlight
 
     /// <summary>The CSS for the highlight classes: light colors, and dark colors in the dark mode.</summary>
     public static string Css { get; } =
-        new HtmlClassFormatter(StyleDictionary.DefaultLight).GetCSSString()
-        + "\n@media (prefers-color-scheme: dark) {\n" + new HtmlClassFormatter(StyleDictionary.DefaultDark).GetCSSString() + "\n}\n";
+        WithoutBody(new HtmlClassFormatter(StyleDictionary.DefaultLight).GetCSSString())
+        + "\n@media (prefers-color-scheme: dark) {\n" + WithoutBody(new HtmlClassFormatter(StyleDictionary.DefaultDark).GetCSSString()) + "\n}\n";
+
+    /// <summary>
+    /// Remove the body rule of ColorCode. It writes the color as #AARRGGBB, which a browser reads as #RRGGBBAA,
+    /// thus the dark page became red. The page has its own background.
+    /// </summary>
+    private static string WithoutBody(string css) =>
+        System.Text.RegularExpressions.Regex.Replace(css, @"body\s*\{[^}]*\}", "");
 
     public static bool Supports(string path) => Extensions.ContainsKey(Path.GetExtension(path));
 

@@ -369,7 +369,66 @@ public sealed class DropTests
         Assert.DoesNotContain("// <script>", html);
         var css = await c.GetAsync("/highlight.css");
         Assert.Equal("text/css", css.Content.Headers.ContentType!.MediaType);
-        Assert.Contains("prefers-color-scheme: dark", await css.Content.ReadAsStringAsync());
+        var cssText = await css.Content.ReadAsStringAsync();
+        Assert.Contains("prefers-color-scheme: dark", cssText);
+        Assert.DoesNotContain("body", cssText); // the page keeps its own background
+    }
+
+    [Fact]
+    public async Task Previews_for_tables_json_notebooks_and_diagrams()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var notebook = """
+            {"cells": [
+              {"cell_type": "markdown", "source": ["# Analysis\n", "<script>x</script>"]},
+              {"cell_type": "code", "execution_count": 3, "source": "print('hi')",
+               "outputs": [{"output_type": "stream", "name": "stdout", "text": ["hi\n"]},
+                           {"output_type": "display_data", "data": {"text/html": "<script>bad()</script>", "text/plain": "a table", "image/png": "iVBORw0KGgo="}},
+                           {"output_type": "error", "ename": "ValueError", "evalue": "x", "traceback": ["\u001b[31mValueError\u001b[0m: x"]}]}],
+             "metadata": {"kernelspec": {"language": "python"}}, "nbformat": 4}
+            """;
+        var slug = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(
+                ("data.csv", "name;amount\n\"Smith, J.\";12,5\n<b>x</b>;3\n"),
+                ("data.json", "{\"a\":[1,2],\"b\":{\"c\":\"" + new string('x', 300) + "\"}}"),
+                ("log.jsonl", "{\"n\":1}\n{\"n\":2}\n"),
+                ("flow.mmd", "graph TD; A-->B"),
+                ("readme.md", "```mermaid\ngraph LR; X-->Y\n```"),
+                ("analysis.ipynb", notebook)))), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var res = await c.GetAsync($"/v/{slug}");
+        var html = await res.Content.ReadAsStringAsync();
+
+        // CSV: a table with the separator from the first line, quotes, numbers to the right, encoded HTML
+        Assert.Contains("<th>name</th><th>amount</th>", html);
+        Assert.Contains("<td>Smith, J.</td><td class=\"n\">12,5</td>", html);
+        Assert.Contains("&lt;b&gt;x&lt;/b&gt;", html);
+        // JSON on one long line gets indentation; JSON Lines: each record
+        Assert.Matches("\\n\\s+<span[^>]*>&quot;a&quot;", html.Replace("\r", ""));
+        // Mermaid: a .mmd file and a block in Markdown; the page loads the script and permits inline styles
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "class=\"language-mermaid\"").Count);
+        Assert.Contains("data-mermaid=\"/vendor/mermaid-", html);
+        Assert.Contains("style-src 'self' 'unsafe-inline'", res.Headers.GetValues("Content-Security-Policy").Single());
+        // the notebook: Markdown, code, the text output, an image; no HTML output and no ANSI codes
+        Assert.Contains("<h1 id=\"analysis\">Analysis</h1>", html);
+        Assert.Contains("<div class=\"nb-prompt\">[3]</div>", html);
+        Assert.Contains("<pre class=\"nb-out\">hi", html);
+        Assert.Contains("src=\"data:image/png;base64,iVBORw0KGgo=\"", html);
+        Assert.DoesNotContain("bad()", html);
+        Assert.DoesNotContain("<script>x", html);
+        Assert.Contains("ValueError: x", html);
+
+        var script = await c.GetAsync(Content.Previews.MermaidUrl);
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+        Assert.Contains("mermaid", await script.Content.ReadAsStringAsync());
+
+        // a page without a diagram keeps the strict style policy
+        var plain = (await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("a.txt", "a"), ("b.txt", "b")))), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var plainRes = await c.GetAsync($"/v/{plain}");
+        Assert.DoesNotContain("unsafe-inline", plainRes.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.DoesNotContain("data-mermaid=\"/", await plainRes.Content.ReadAsStringAsync());
     }
 
     [Fact]

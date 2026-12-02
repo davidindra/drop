@@ -29,6 +29,9 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
     public bool FilesMode { get; private set; }
     public IReadOnlyList<ViewFile> Files { get; private set; } = [];
     public long TotalSize { get; private set; }
+
+    /// <summary>A text file contains a Mermaid diagram: the page loads the Mermaid script.</summary>
+    public bool HasMermaid { get; private set; }
     public string ZipUrl => $"/v/{A.Slug}/zip" + VersionQuery;
 
     /// <summary>An older version that the viewer shows, or null for the current version.</summary>
@@ -89,6 +92,13 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
             if (FilesMode)
             {
                 Files = files.Select(f => ToViewFile(a.Slug, f)).ToList();
+                HasMermaid = Files.Any(f => Previews.HasMermaid(f.Preview?.Html));
+                if (HasMermaid)
+                {
+                    // Mermaid puts &lt;style&gt; elements into the SVG of a diagram. Scripts stay limited to this origin.
+                    Response.Headers.ContentSecurityPolicy = Response.Headers.ContentSecurityPolicy.ToString()
+                        .Replace("style-src 'self'", "style-src 'self' 'unsafe-inline'", StringComparison.Ordinal);
+                }
                 TotalSize = files.Sum(f => f.Size);
                 DownloadUrl = files.Count == 1 ? Files[0].DownloadUrl : null;
                 return Page();
@@ -118,26 +128,33 @@ public sealed class ViewModel(Store store, ContentUrls urls, ContentFrame frames
         if (cat == FileCategory.Text)
         {
             using var fs = System.IO.File.OpenRead(blobs.PathFor(f.BlobSha256));
-            var buf = new byte[Math.Min(f.Size, TextPreviewBytes)];
+            var limit = Previews.ReadLimit(f.Path);
+            var buf = new byte[Math.Min(f.Size, limit)];
             var n = fs.ReadAtLeast(buf, buf.Length, throwOnEndOfStream: false);
             text = System.Text.Encoding.UTF8.GetString(buf, 0, n);
-            truncated = f.Size > TextPreviewBytes;
+            truncated = f.Size > limit;
         }
 
-        var html = text is not null && MarkdownView.IsMarkdown(f.Path) ? MarkdownView.ToHtml(text, slug, f.Path) : null;
-        var code = text is not null && html is null ? CodeHighlight.ToHtml(text, f.Path) : null;
+        var preview = text is null ? null : Previews.For(text, f.Path, slug, truncated);
+        var code = text is not null && preview is null ? CodeHighlight.ToHtml(Previews.PrettyJson(text, f.Path, truncated) ?? text, f.Path) : null;
+        // A notebook is large because of the images: the raw text is not necessary on the page.
+        if (preview is not null && Notebook.IsNotebook(f.Path))
+        {
+            text = null;
+        }
+
         return new ViewFile(f.Path, f.Size, f.ContentType.Split(';')[0], cat, url, url + join + "download=1",
-            urls.Viewer(slug, (Version is null ? "/" : $"{ContentHandler.VersionPrefix}{Version.Number}/") + ContentUrls.EscapePath(f.Path)), text, truncated, html, code,
+            urls.Viewer(slug, (Version is null ? "/" : $"{ContentHandler.VersionPrefix}{Version.Number}/") + ContentUrls.EscapePath(f.Path)), text, truncated, preview, code,
             $"/v/{slug}/t/{ContentUrls.EscapePath(f.Path)}" + VersionQuery);
     }
 }
 
 /// <param name="ViewerUrl">The file alone in the viewer (an iframe with the content), for example for a PDF.</param>
-/// <param name="Html">The rendered Markdown, or null for other text.</param>
+/// <param name="Preview">The rendered preview (Markdown, notebook, table, diagram), or null for other text.</param>
 /// <param name="ThumbnailUrl">A small preview for the gallery (images only).</param>
 /// <param name="Code">The source code with syntax highlighting, or null.</param>
 public sealed record ViewFile(string Path, long Size, string ContentType, FileCategory Category, string Url, string DownloadUrl,
-    string ViewerUrl, string? Text, bool Truncated, string? Html, string? Code, string ThumbnailUrl)
+    string ViewerUrl, string? Text, bool Truncated, Preview? Preview, string? Code, string ThumbnailUrl)
 {
     public string Name => System.IO.Path.GetFileName(Path);
 }

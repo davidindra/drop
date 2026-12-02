@@ -150,6 +150,7 @@ public static class DropApp
 
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous();
         app.MapGet("/highlight.css", () => Results.Text(CodeHighlight.Css, "text/css")).AllowAnonymous();
+        app.MapGet(Previews.MermaidUrl, Previews.MermaidScript).AllowAnonymous();
         app.MapGet("/tokens", () => Results.Redirect("/access/tokens")).AllowAnonymous();
         app.MapGet("/cli/drop", (ContentUrls urls) =>
         {

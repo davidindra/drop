@@ -29,7 +29,8 @@ public static class FileKinds
         }
 
         if (media.StartsWith("text/", StringComparison.Ordinal)
-            || media is "application/json" or "application/xml" or "application/manifest+json" or "application/javascript")
+            || media is "application/json" or "application/jsonl" or "application/x-ipynb+json" or "application/xml"
+                or "application/manifest+json" or "application/javascript")
         {
             return FileCategory.Text;
         }

@@ -48,7 +48,7 @@ public static partial class Notebook
                 var other => other,
             };
 
-            var sb = new StringBuilder("<div class=\"nb\">");
+            var sb = new StringBuilder();
             foreach (var cell in cells.EnumerateArray())
             {
                 var type = Str(cell, "cell_type");
@@ -78,7 +78,7 @@ public static partial class Notebook
                 }
             }
 
-            return sb.Append("</div>").ToString();
+            return sb.ToString();
         }
     }
 

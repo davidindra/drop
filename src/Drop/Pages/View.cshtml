@@ -12,13 +12,13 @@
     <title>@a.Title · drop</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true">
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
-    @if (Model.Files.Any(f => f.Code is not null))
+    @if (Model.Files.Any(f => f.Code is not null || f.Preview?.Class == "nb"))
     {
         <link rel="stylesheet" href="/highlight.css">
     }
     <script type="application/json" id="drop-i18n">@Html.Raw(T.ClientJson())</script>
 </head>
-<body class="viewer@(Model.FilesMode ? " viewer-files" : "")">
+<body class="viewer@(Model.FilesMode ? " viewer-files" : "")" data-mermaid="@(Model.HasMermaid ? Previews.MermaidUrl : null)">
 <header class="vbar">
     <a class="brand" href="/" title="drop"><span class="logo" aria-hidden="true"></span></a>
     <div class="vbar-title">
@@ -89,7 +89,7 @@ else
     var videos = files.Where(f => f.Category == FileCategory.Video).ToList();
     var audios = files.Where(f => f.Category == FileCategory.Audio).ToList();
     // Markdown files (often a README) come first and are expanded.
-    var texts = files.Where(f => f.Category == FileCategory.Text).OrderBy(f => f.Html is null).ToList();
+    var texts = files.Where(f => f.Category == FileCategory.Text).OrderBy(f => f.Preview is null).ToList();
     var docs = files.Where(f => f.Category is FileCategory.Pdf or FileCategory.Other).ToList();
     var single = files.Count == 1;
     <main class="vfiles@(single ? " single" : "")">
@@ -163,12 +163,13 @@ else
                 @if (!single) { <h2>@T["Texts"] <span class="muted">(@texts.Count)</span></h2> }
                 @foreach (var t in texts)
                 {
-                    <details class="textfile" open="@(single || texts.Count == 1 || t.Html is not null)">
+                    <details class="textfile" open="@(single || texts.Count == 1 || t.Preview is not null)">
                         <summary><span>@Icons.Get("file", 16) @t.Path</span><span class="muted small">@T.Size(t.Size)</span>
                             <a class="icon-btn" href="@t.DownloadUrl" title="@T["Download"]">@Icons.Get("download", 16)</a></summary>
-                        @if (t.Html is not null)
+                        @if (t.Preview is { } pv)
                         {
-                            <div class="markdown">@Html.Raw(t.Html)</div>
+                            <div class="@pv.Class">@Html.Raw(pv.Html)</div>
+                            @if (pv.Note is not null) { <p class="muted small">@T.Format(pv.Note, pv.NoteCount ?? 0)</p> }
                         }
                         else if (t.Code is not null)
                         {

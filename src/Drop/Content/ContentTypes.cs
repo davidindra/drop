@@ -26,6 +26,12 @@ public static class ContentTypes
         p.Mappings[".py"] = "text/plain";
         p.Mappings[".ts"] = "text/plain";
         p.Mappings[".sh"] = "text/plain";
+        p.Mappings[".ipynb"] = "application/x-ipynb+json";
+        p.Mappings[".jsonl"] = "application/jsonl";
+        p.Mappings[".ndjson"] = "application/jsonl";
+        p.Mappings[".mmd"] = "text/plain";
+        p.Mappings[".mermaid"] = "text/plain";
+        p.Mappings[".tsv"] = "text/tab-separated-values";
         return p;
     }
 
@@ -37,7 +43,7 @@ public static class ContentTypes
         }
 
         var needsCharset = type.StartsWith("text/", StringComparison.Ordinal)
-            || type is "application/json" or "application/xml" or "image/svg+xml" or "application/manifest+json";
+            || type is "application/json" or "application/jsonl" or "application/x-ipynb+json" or "application/xml" or "image/svg+xml" or "application/manifest+json";
         return needsCharset ? type + "; charset=utf-8" : type;
     }
 
