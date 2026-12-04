@@ -259,6 +259,12 @@ docs/                PLAN.md, screenshots/
 - A comparison of two versions (a diff for text and HTML).
 - Comments on an artifact, also from persons with a share link.
 - Notifications (ntfy or a webhook) when somebody opens a share link or adds a comment.
+- A screenshot of the first screen as the link preview image (postponed 2026-12-04). Plan: a
+  Gotenberg container next to drop (the drop image has no browser). drop sends the files of the
+  version in the request, thus Gotenberg needs no access to drop. Make the screenshot (1200×630)
+  in the background after a new version of a public artifact or an artifact with a share link,
+  and keep it with the version. Block the local network addresses in Gotenberg
+  (`--chromium-deny-list`), because the page scripts run during the screenshot.
 
 ## Migration from artifact-server (complete, 2026-12-01)
 
