@@ -361,6 +361,7 @@ public sealed class ContentHandler(
         ctx.Response.ContentType = "text/html; charset=utf-8";
         var name = WebUtility.HtmlEncode(Path.GetFileName(file.Path));
         var src = WebUtility.HtmlEncode(Uri.EscapeDataString(Path.GetFileName(file.Path)));
+        var back = WebUtility.HtmlEncode(t["Back"]);
         await ctx.Response.WriteAsync($$"""
             <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
             <title>{{name}}</title><style nonce="{{nonce}}">
@@ -368,8 +369,12 @@ public sealed class ContentHandler(
             body{display:flex;align-items:center;justify-content:center;min-height:100vh}
             img{display:block;max-width:100%;height:auto;cursor:zoom-in}
             body.full{display:block}body.full img{max-width:none;cursor:zoom-out}
-            </style></head><body><img src="{{src}}" alt="{{name}}"><script nonce="{{nonce}}">
+            button{position:fixed;left:12px;top:12px;z-index:1;font:600 15px/1 system-ui,sans-serif;color:#fff;background:rgb(0 0 0 / .6);border:1px solid rgb(255 255 255 / .3);border-radius:999px;padding:10px 16px;cursor:pointer}
+            </style></head><body><button type="button">← {{back}}</button><img src="{{src}}" alt="{{name}}"><script nonce="{{nonce}}">
             const img = document.querySelector("img");
+            // The image page replaced the site page in the iframe: go back to it.
+            document.querySelector("button").addEventListener("click", () => history.back());
+            addEventListener("keydown", (e) => { if (e.key === "Escape") history.back(); });
             img.addEventListener("click", (e) => {
               // Keep the point under the finger in view when the image changes its size.
               const r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;

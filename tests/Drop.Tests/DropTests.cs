@@ -585,6 +585,7 @@ public sealed class DropTests
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("<img src=\"a%20b.png\"", html);
         Assert.Contains("max-width:100%", html);
+        Assert.Contains("history.back()", html); // a way back to the site page
 
         // the image itself, the main window and a download get the file
         foreach (var r in new[] { await Get("image"), await Get("document"), await Get("iframe", "?download") })
