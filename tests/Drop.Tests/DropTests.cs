@@ -563,6 +563,38 @@ public sealed class DropTests
     }
 
     [Fact]
+    public async Task An_image_link_in_the_viewer_iframe_gets_a_page_that_fits_the_image()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("index.html", "<a href=\"shots/a b.png\">"), ("shots/a b.png", "png")))), HttpStatusCode.Created);
+        var url = a.GetProperty("contentUrl").GetString()! + "shots/a%20b.png";
+
+        async Task<HttpResponseMessage> Get(string dest, string query = "")
+        {
+            var r = new HttpRequestMessage(HttpMethod.Get, url + query);
+            r.Headers.Add("Sec-Fetch-Dest", dest);
+            return await c.SendAsync(r);
+        }
+
+        var page = await Get("iframe");
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("Sec-Fetch-Dest", page.Headers.Vary);
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("<img src=\"a%20b.png\"", html);
+        Assert.Contains("max-width:100%", html);
+
+        // the image itself, the main window and a download get the file
+        foreach (var r in new[] { await Get("image"), await Get("document"), await Get("iframe", "?download") })
+        {
+            Assert.Equal("image/png", r.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("png", await r.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
     public async Task Older_versions_can_be_shown_and_restored()
     {
         await using var app = await TestApp.StartAsync();

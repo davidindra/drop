@@ -333,7 +333,52 @@ public sealed class ContentHandler(
             return;
         }
 
+        if (FileKinds.Of(file.ContentType, file.Path) == FileCategory.Image)
+        {
+            // The same URL gives a page or the image: the cache must keep the two responses apart.
+            ctx.Response.Headers.Vary = "Sec-Fetch-Dest";
+            if (ctx.Request.Headers["Sec-Fetch-Dest"] == "iframe" && !ctx.Request.Query.ContainsKey("download"))
+            {
+                await WriteImagePageAsync(ctx, file);
+                return;
+            }
+        }
+
         await SendFileAsync(ctx, file, 200);
+    }
+
+    /// <summary>
+    /// A link in a site can open an image in the viewer iframe. A mobile browser fits an image to the
+    /// screen only in the main window: in an iframe, it shows the image at full size, thus the user sees
+    /// only a part of it. This page fits the image to the width. A tap shows the full size and back.
+    /// </summary>
+    private async Task WriteImagePageAsync(HttpContext ctx, FileRow file)
+    {
+        var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        var csp = $"default-src 'none'; img-src 'self'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'";
+        AddCsp(ctx, urls.IsPathMode ? Sandbox + "; " + csp : csp);
+        ctx.Response.Headers.CacheControl = "no-store";
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        var name = WebUtility.HtmlEncode(Path.GetFileName(file.Path));
+        var src = WebUtility.HtmlEncode(Uri.EscapeDataString(Path.GetFileName(file.Path)));
+        await ctx.Response.WriteAsync($$"""
+            <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>{{name}}</title><style nonce="{{nonce}}">
+            html,body{margin:0;background:#0e1116}
+            body{display:flex;align-items:center;justify-content:center;min-height:100vh}
+            img{display:block;max-width:100%;height:auto;cursor:zoom-in}
+            body.full{display:block}body.full img{max-width:none;cursor:zoom-out}
+            </style></head><body><img src="{{src}}" alt="{{name}}"><script nonce="{{nonce}}">
+            const img = document.querySelector("img");
+            img.addEventListener("click", (e) => {
+              // Keep the point under the finger in view when the image changes its size.
+              const r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+              document.body.classList.toggle("full");
+              const n = img.getBoundingClientRect();
+              scrollTo(scrollX + n.left + fx * n.width - e.clientX, scrollY + n.top + fy * n.height - e.clientY);
+            });
+            </script></body></html>
+            """);
     }
 
     /// <summary>A request for a page (not a script, an image or a fetch). Old browsers do not send Sec-Fetch-Dest; then use Accept.</summary>
