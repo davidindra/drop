@@ -9,6 +9,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
 - Share links for persons without an account, also for a private artifact. A link can have a password and an expiry, and you can revoke it.
 - Link previews in chat applications (Open Graph): the title, the size, the owner and the first image, for public artifacts and share links.
 - A new version of the content keeps the same link. Older versions can be shown and restored.
+- Site data: a site can keep shared data (for example its settings) at drop. All users of the site see the same data.
 - Full-text search in the titles and in the content (text files, HTML, Markdown, Jupyter notebooks).
 - Tags with a description to sort the artifacts (each user has own tags; only the owner sees the tags of an artifact).
 - Sign-in with OpenID Connect (Authentik or a different provider), or one local user with a password without SSO. Personal API tokens.
@@ -183,6 +184,9 @@ curl -H "Authorization: Bearer $DROP_TOKEN" -H 'Content-Type: application/json' 
 | `DELETE` | `/api/v1/artifacts/{id}` | delete |
 | `GET`/`POST` | `/api/v1/artifacts/{id}/links` | share links / create a share link `{label, expires, password}` (all optional) |
 | `DELETE` | `/api/v1/artifacts/{id}/links/{linkId}` | revoke a share link |
+| `GET` | `/api/v1/artifacts/{id}/data` | the site data: `{rev, data, items}` (`items`: size, time and author of each key) |
+| `GET`/`PUT`/`DELETE` | `/api/v1/artifacts/{id}/data/{key}` | one value of the site data (`PUT`: a JSON body) |
+| `DELETE` | `/api/v1/artifacts/{id}/data` | delete all site data (the author or an admin) |
 | `GET` | `/api/v1/me` | the current user |
 | `GET`/`POST` | `/api/v1/tags` | my tags (name, description, number of artifacts) / create a tag `{name, description}` |
 | `PATCH`/`DELETE` | `/api/v1/tags/{name}` | change the name or the description / delete a tag |
@@ -200,11 +204,44 @@ drop finds the kind automatically: `index.html` in the root, or one HTML file on
 All other uploads are files. A common root folder (`dist/…`) is removed from the paths. The
 API returns error messages in the language of the `Accept-Language` header.
 
+## Site data
+
+A site can keep a small key-value store (JSON values) at drop, for example the settings of a
+generator. All users of the site see the same data, and a new version of the site keeps it.
+The scripts of the site use the API on the content origin, thus a site can use only its own data:
+
+```html
+<script src="/__drop/data.js"></script>
+<script>
+  const settings = await drop.get("settings", { rows: 5 });   // the value, or the fallback
+  await drop.set("settings", { ...settings, rows: 6 });        // save (the last save wins)
+  await drop.update("counter", (n) => (n ?? 0) + 1);           // a safe change of shared data
+  drop.watch((data) => render(data.settings));                 // also the changes of other users
+  const { user, canWrite } = await drop.me();
+</script>
+```
+
+| method | path (on the content origin of the site) | |
+|---|---|---|
+| `GET` | `/__drop/data` | all data: `{rev, data: {key: value}}`; `?since=<rev>` returns only `{rev}` if nothing changed |
+| `GET`/`PUT`/`DELETE` | `/__drop/data/{key}` | one value (JSON); `PUT` needs `Content-Type: application/json`, `If-Match` with the `ETag` prevents a lost change (412) |
+| `GET` | `/__drop/me` | the current user and if the user can change the data |
+
+Access: everybody who can open the site can read the data. Signed-in users with access can change it.
+For a public site, also a person without a sign-in can change it. A person with a share link of a
+private site can only read it. A change must come from the site itself (`Sec-Fetch-Site`/`Origin`),
+because the sites are subdomains of one domain. Limits: 64 kB for a value, 1 MB and 1000 keys for a site.
+Site data needs the subdomain mode (`DROP_CONTENT_DOMAIN`); in the path mode only API clients with a token can use it.
+
+The artifact page shows the data, with a download as JSON and a button that deletes all data. The
+activity log records each change. The REST API (`/api/v1/artifacts/{id}/data`), the MCP tools
+`data_get`, `data_set`, `data_delete` and the command `drop data` read and change the data with a token.
+
 ## MCP
 
 drop has an MCP server at `<APP_URL>/mcp` (Streamable HTTP). It accepts only an API token, not the
 sign-in cookie. Tools: `list_tags`, `create_tag`, `publish` (files as text or base64), `update`,
-`list`, `get`, `set`, `delete`, `share`, `list_links`, `revoke_link`. The web user interface shows the setup (Access → MCP).
+`list`, `get`, `set`, `delete`, `share`, `list_links`, `revoke_link`, `data_get`, `data_set`, `data_delete`. The web user interface shows the setup (Access → MCP).
 
 ```bash
 claude mcp add --transport http drop https://drop.example.com/mcp --header "Authorization: Bearer $DROP_TOKEN"
@@ -223,6 +260,7 @@ drop ./dist --tag report --tag 2026  # tags; a new name creates a tag
 drop tags · drop tag report "Weekly reports"
 drop ls · drop info <id> · drop set <id> --private · drop rm <id>
 drop share <id> --expires 7d --password …   # a share link; drop links <id>, drop unshare <id> <link-id>
+drop data <id> [key] · drop data <id> settings '{"rows":5}' · drop data <id> key --delete   # site data
 ```
 
 Settings: `DROP_SERVER`, the token in `DROP_TOKEN` or in the file `~/.config/drop/token`. The server

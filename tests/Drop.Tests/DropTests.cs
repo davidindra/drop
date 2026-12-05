@@ -4,7 +4,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using Drop.Auth;
 using Drop.Config;
+using Drop.Content;
+using Drop.Data;
 using Drop.Storage;
 using Microsoft.Extensions.Configuration;
 
@@ -602,6 +605,109 @@ public sealed class DropTests
             Assert.Equal("image/png", r.Content.Headers.ContentType?.MediaType);
             Assert.Equal("png", await r.Content.ReadAsStringAsync());
         }
+    }
+
+    [Fact]
+    public async Task Sites_keep_shared_data_that_only_the_site_can_change()
+    {
+        await using var app = await TestApp.StartAsync();
+        var (_, t) = await app.UserWithTokenAsync("alice");
+        var c = app.Client();
+        var a = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts", t,
+            TestApp.Multipart(("index.html", "<script src=/__drop/data.js></script>")))), HttpStatusCode.Created);
+        var slug = a.GetProperty("id").GetString()!;
+        var data = a.GetProperty("contentUrl").GetString()! + "__drop/data";
+
+        static StringContent Json(string s) => new(s, Encoding.UTF8, "application/json");
+        HttpRequestMessage Req(HttpMethod m, string url, HttpContent? body = null, string? token = null, string site = "same-origin")
+        {
+            var r = TestApp.Request(m, url, token, body);
+            r.Headers.Add("Sec-Fetch-Site", site);
+            return r;
+        }
+
+        // the client script
+        var script = await c.GetAsync(a.GetProperty("contentUrl").GetString() + "__drop/data.js");
+        Assert.Contains("window.drop", await script.Content.ReadAsStringAsync());
+
+        // a private site: without access, no data
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.SendAsync(Req(HttpMethod.Get, data))).StatusCode);
+
+        var saved = await c.SendAsync(Req(HttpMethod.Put, data + "/settings", Json("{ \"rows\": 5, \"title\": \"Tombola\" }"), t));
+        await TestApp.JsonAsync(saved, HttpStatusCode.OK);
+        var etag = saved.Headers.ETag!.Tag;
+
+        var read = await c.SendAsync(Req(HttpMethod.Get, data + "/settings", token: t));
+        Assert.Equal("{\"rows\":5,\"title\":\"Tombola\"}", await read.Content.ReadAsStringAsync());
+        Assert.Equal(etag, read.Headers.ETag!.Tag);
+
+        // a change after a change of another user: 412; with the current ETag: OK
+        var change = Req(HttpMethod.Put, data + "/settings", Json("{\"rows\":6}"), t);
+        change.Headers.TryAddWithoutValidation("If-Match", etag);
+        await TestApp.JsonAsync(await c.SendAsync(change), HttpStatusCode.OK);
+        var stale = Req(HttpMethod.Put, data + "/settings", Json("{\"rows\":7}"), t);
+        stale.Headers.TryAddWithoutValidation("If-Match", etag);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await c.SendAsync(stale)).StatusCode);
+
+        // only the site itself can change the data, and only JSON
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.SendAsync(Req(HttpMethod.Put, data + "/x", Json("1"), t, "same-site"))).StatusCode);
+        var form = await c.SendAsync(Req(HttpMethod.Put, data + "/x", new StringContent("a=1", Encoding.UTF8, "text/plain"), t));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, form.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.SendAsync(Req(HttpMethod.Put, data + "/x", Json("{oops"), t))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge,
+            (await c.SendAsync(Req(HttpMethod.Put, data + "/big", Json("\"" + new string('a', 70_000) + "\""), t))).StatusCode);
+
+        // all data, and a watch that asks for changes after a revision
+        var all = await TestApp.JsonAsync(await c.SendAsync(Req(HttpMethod.Get, data, token: t)), HttpStatusCode.OK);
+        Assert.Equal(6, all.GetProperty("data").GetProperty("settings").GetProperty("rows").GetInt32());
+        var rev = all.GetProperty("rev").GetInt64();
+        var same = await TestApp.JsonAsync(await c.SendAsync(Req(HttpMethod.Get, $"{data}?since={rev}", token: t)), HttpStatusCode.OK);
+        Assert.False(same.TryGetProperty("data", out _));
+
+        var me = await TestApp.JsonAsync(await c.SendAsync(Req(HttpMethod.Get, a.GetProperty("contentUrl").GetString() + "__drop/me", token: t)), HttpStatusCode.OK);
+        Assert.Equal("alice", me.GetProperty("user").GetProperty("name").GetString());
+        Assert.True(me.GetProperty("canWrite").GetBoolean());
+
+        // the API with a token: read, change, delete
+        var api = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Get, $"/api/v1/artifacts/{slug}/data", t)), HttpStatusCode.OK);
+        Assert.Equal("settings", api.GetProperty("items")[0].GetProperty("key").GetString());
+        Assert.Equal("alice", api.GetProperty("items")[0].GetProperty("updatedBy").GetString());
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, $"/api/v1/artifacts/{slug}/data/prizes/list", t, Json("[1,2]"))), HttpStatusCode.OK);
+        Assert.Equal("[1,2]", await (await c.SendAsync(Req(HttpMethod.Get, data + "/prizes/list", token: t))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(TestApp.Request(HttpMethod.Delete, $"/api/v1/artifacts/{slug}/data/prizes/list", t))).StatusCode);
+
+        // a new version keeps the data
+        await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Put, $"/api/v1/artifacts/{slug}", t,
+            TestApp.Multipart(("index.html", "v2")))), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Req(HttpMethod.Get, data + "/settings", token: t))).StatusCode);
+
+        // the artifact page shows the data and gives a download
+        await TestApp.LoginAsync(c, "alice");
+        Assert.Contains("data-key\">settings<", await c.GetStringAsync($"/a/{slug}"));
+        Assert.Contains("\"settings\":{\"rows\":6}", await c.GetStringAsync($"/a/{slug}?handler=Data"));
+
+        // the deletion of all data
+        var cleared = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Delete, $"/api/v1/artifacts/{slug}/data", t)), HttpStatusCode.OK);
+        Assert.Equal(1, cleared.GetProperty("deleted").GetInt32());
+
+        // a public site: also a person without a sign-in can change the data
+        var pub = await TestApp.JsonAsync(await c.SendAsync(TestApp.Request(HttpMethod.Post, "/api/v1/artifacts?visibility=public", t,
+            TestApp.Multipart(("index.html", "x")))), HttpStatusCode.Created);
+        var anon = app.Client();
+        var pubData = pub.GetProperty("contentUrl").GetString()! + "__drop/data/votes";
+        await TestApp.JsonAsync(await anon.SendAsync(Req(HttpMethod.Put, pubData, Json("3"))), HttpStatusCode.OK);
+        Assert.Equal("3", await (await anon.SendAsync(Req(HttpMethod.Get, pubData))).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void Share_link_visitors_of_a_private_site_can_only_read_its_data()
+    {
+        var a = new ArtifactRow { OwnerId = "o", Visibility = Visibility.Private };
+        Assert.False(SiteData.CanWrite(null, a));
+        Assert.True(SiteData.CanWrite(new CurrentUser("o", "Owner", false, false), a));
+        Assert.False(SiteData.CanWrite(new CurrentUser("x", "Other", false, false), a));
+        Assert.True(SiteData.CanWrite(new CurrentUser("x", "Other", false, false), new ArtifactRow { OwnerId = "o", Visibility = Visibility.Users }));
+        Assert.True(SiteData.CanWrite(null, new ArtifactRow { OwnerId = "o", Visibility = Visibility.Public }));
     }
 
     [Fact]

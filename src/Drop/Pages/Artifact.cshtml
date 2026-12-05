@@ -187,6 +187,40 @@ else if (Request.Query.ContainsKey("updated"))
     </details>
 }
 
+@if (a.Kind == Kind.Site || Model.Data.Count > 0)
+{
+    <details class="card" id="data">
+        <summary><h2>@T["Site data"] <span class="muted small">(@Model.Data.Count)</span></h2></summary>
+        @if (Model.Data.Count == 0)
+        {
+            <p class="muted small">@T["The site has no saved data. The scripts of the site can save data (for example settings) that all users of the site see:"] <code>&lt;script src="/__drop/data.js"&gt;</code> → <code>drop.get()</code>, <code>drop.set()</code>.</p>
+        }
+        else
+        {
+            <ul class="files data-list">
+                @foreach (var d in Model.Data)
+                {
+                    var preview = d.Value.Length > 160 ? d.Value[..157] + "…" : d.Value;
+                    <li>
+                        <code class="data-key">@d.Key</code>
+                        <code class="data-value muted small" title="@(d.Value.Length > 2000 ? d.Value[..2000] + "…" : d.Value)">@preview</code>
+                        <span class="muted small">@T.Size(System.Text.Encoding.UTF8.GetByteCount(d.Value)) · <time datetime="@Clock.Iso(d.UpdatedAt)">@Clock.Iso(d.UpdatedAt)</time>@(d.UpdatedByName is { } who ? " · " + who : "")</span>
+                    </li>
+                }
+            </ul>
+            <div class="row">
+                <a class="button" href="/a/@a.Slug?handler=Data" download>@T["Download as JSON"]</a>
+                @if (Model.CanManage)
+                {
+                    <form method="post" asp-page-handler="ClearData" class="inline" data-confirm="@T["Delete all site data? The site loses its saved settings."]">
+                        <button class="button danger">@T["Delete all data"]</button>
+                    </form>
+                }
+            </div>
+        }
+    </details>
+}
+
 @if (Model.Versions.Count > 1)
 {
     <details class="card">

@@ -20,6 +20,9 @@ public static class AuditLabels
         ["tag.create"] = "Created a tag",
         ["tag.update"] = "Changed a tag",
         ["tag.delete"] = "Deleted a tag",
+        ["data.set"] = "Saved site data",
+        ["data.delete"] = "Deleted a key of site data",
+        ["data.clear"] = "Deleted all site data",
         ["maintenance.run"] = "Started the maintenance",
     };
 
@@ -31,6 +34,7 @@ public static class AuditLabels
         ("share", "Share links"),
         ("token", "API tokens"),
         ("tag", "Tags"),
+        ("data", "Site data"),
         ("maintenance", "Maintenance"),
     ];
 
@@ -39,5 +43,6 @@ public static class AuditLabels
 
     /// <summary>True if the target is an artifact ID: the page shows a link to the artifact.</summary>
     public static bool TargetIsArtifact(string action) =>
-        action.StartsWith("artifact.", StringComparison.Ordinal) || action.StartsWith("share.", StringComparison.Ordinal);
+        action.StartsWith("artifact.", StringComparison.Ordinal) || action.StartsWith("share.", StringComparison.Ordinal)
+        || action.StartsWith("data.", StringComparison.Ordinal);
 }

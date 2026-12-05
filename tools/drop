@@ -15,6 +15,9 @@
 #   drop links <id>                          the share links of an artifact
 #   drop unshare <id> <link-id>              revoke a share link
 #   drop tags                                my tags with their descriptions
+#   drop data <id> [key]                     the site data of a site (all keys, or one value as JSON)
+#   drop data <id> <key> <json|->            save a value (- reads the JSON from stdin)
+#   drop data <id> <key> --delete            delete a key; drop data <id> --clear deletes all keys
 #   drop tag <name> [description]            create a tag, or change its description
 #
 # A directory with index.html (or one .html file) becomes a site; all other uploads become files.
@@ -154,6 +157,34 @@ EOF
 )
     res=$(call -X PATCH -H 'Content-Type: application/json' --data "$body" "$API/artifacts/$id")
     printf '%s' "$res" | show ;;
+
+  data)
+    [ $# -ge 2 ] || die "usage: drop data <id> [key [json|-|--delete]] | drop data <id> --clear"
+    id="$2"
+    if [ $# -eq 2 ]; then
+      res=$(call "$API/artifacts/$id/data")
+      if [ "$JSON" = 1 ]; then printf '%s\n' "$res"; else
+        printf '%s' "$res" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+if not d["items"]: print("(no data)", file=sys.stderr)
+for i in d["items"]:
+    v = json.dumps(d["data"][i["key"]], ensure_ascii=False)
+    print("%-24s %s" % (i["key"], v if len(v) <= 100 else v[:97] + "..."))
+    print("%-24s %s B, %s%s" % ("", i["size"], i["updatedAt"], ", " + i["updatedBy"] if i["updatedBy"] else ""))'
+      fi
+    elif [ "$3" = "--clear" ]; then
+      call -X DELETE "$API/artifacts/$id/data" | python3 -c 'import sys, json; print("deleted: %s keys" % json.load(sys.stdin)["deleted"])'
+    else
+      key=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe="/"))' "$3")
+      if [ $# -eq 3 ]; then call "$API/artifacts/$id/data/$key"; echo
+      elif [ "$4" = "--delete" ]; then call -X DELETE "$API/artifacts/$id/data/$key" >/dev/null; echo "deleted: $3"
+      else
+        if [ "$4" = "-" ]; then value=$(cat); else value="$4"; fi
+        call -X PUT -H 'Content-Type: application/json' --data-binary "$value" "$API/artifacts/$id/data/$key" >/dev/null
+        echo "saved: $3"
+      fi
+    fi ;;
 
   tags)
     res=$(call "$API/tags")

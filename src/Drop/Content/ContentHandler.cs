@@ -119,8 +119,12 @@ public sealed class ContentAuth(IDataProtectionProvider dp, DropOptions o, Conte
 
 /// <summary>Serves the requests for the artifact content (a separate pipeline branch, outside of the application).</summary>
 public sealed class ContentHandler(
-    DropOptions o, ContentUrls urls, ContentAuth auth, Store store, BlobStore blobs, TokenService tokens, ShareLinks shares, Localization.Text t)
+    DropOptions o, ContentUrls urls, ContentAuth auth, Store store, BlobStore blobs, TokenService tokens, ShareLinks shares, SiteData data, Localization.Text t)
 {
+    public const string DataPath = "/__drop/data";
+    public const string MePath = "/__drop/me";
+    public const string DataScriptPath = "/__drop/data.js";
+
     private const string Sandbox =
         "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation";
 
@@ -140,6 +144,19 @@ public sealed class ContentHandler(
         {
             ctx.Response.StatusCode = 301;
             h.Location = urls.Root(m.Slug) + ctx.Request.QueryString;
+            return;
+        }
+
+        if (m.Rest == DataScriptPath)
+        {
+            h.CacheControl = "no-cache";
+            await Results.Bytes(DataScript.Value, "text/javascript; charset=utf-8").ExecuteAsync(ctx);
+            return;
+        }
+
+        if (m.Rest == MePath || m.Rest == DataPath || m.Rest.StartsWith(DataPath + "/", StringComparison.Ordinal))
+        {
+            await HandleDataAsync(ctx, m.Slug, m.Rest);
             return;
         }
 
@@ -254,6 +271,134 @@ public sealed class ContentHandler(
     {
         var existing = ctx.Response.Headers.ContentSecurityPolicy.ToString();
         ctx.Response.Headers.ContentSecurityPolicy = string.IsNullOrEmpty(existing) ? directive : directive + "; " + existing;
+    }
+
+    private static readonly Lazy<byte[]> DataScript = new(() =>
+    {
+        using var s = typeof(ContentHandler).Assembly.GetManifestResourceStream("Drop.content.data.js")!;
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
+    });
+
+    /// <summary>
+    /// The site data API on the content origin: GET/PUT/DELETE /__drop/data/&lt;key&gt;, GET /__drop/data
+    /// (all, ?since=&lt;rev&gt; for a watch) and GET /__drop/me. The content cookie of the artifact gives
+    /// the access, thus a site can use only its own data.
+    /// </summary>
+    private async Task HandleDataAsync(HttpContext ctx, string slug, string rest)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        try
+        {
+            // In the path mode, all sites share one origin and run in a sandbox (an opaque origin).
+            // Then the API cannot make sure that a request comes from the site itself.
+            if (urls.IsPathMode && TokenService.FromHeader(ctx.Request) is null)
+            {
+                throw new DropException(501, "Site data needs a content domain with subdomains (DROP_CONTENT_DOMAIN).");
+            }
+
+            var a = await store.GetArtifactBySlugAsync(slug);
+            if (a is null || !a.IsLive(Clock.Now()) || a.CurrentVersionId is null)
+            {
+                throw new DropException(404, "The artifact does not exist.");
+            }
+
+            var (user, share) = await ResolveViewerAsync(ctx, a);
+            if (!Access.CanView(user, a) && share is null)
+            {
+                throw user is null
+                    ? new DropException(401, "Open the site again: your access has expired.")
+                    : new DropException(403, "You do not have access to this artifact.");
+            }
+
+            var req = ctx.Request;
+            var read = HttpMethods.IsGet(req.Method) || HttpMethods.IsHead(req.Method);
+            if (rest == MePath)
+            {
+                await WriteJsonAsync(ctx, 200, new { user = user is null ? null : new { name = user.Name }, canWrite = SiteData.CanWrite(user, a) });
+                return;
+            }
+
+            var key = rest.Length > DataPath.Length + 1 ? rest[(DataPath.Length + 1)..] : null;
+            if (read && key is null)
+            {
+                var since = long.TryParse(req.Query["since"], out var s) ? s : (long?)null;
+                if (since is not null && await data.RevAsync(a.Id) == since)
+                {
+                    await WriteJsonAsync(ctx, 200, new { rev = since });
+                    return;
+                }
+
+                var (rev, items) = await data.ListAsync(a.Id);
+                ctx.Response.StatusCode = 200;
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                await ctx.Response.WriteAsync($$"""{"rev":{{rev}},"data":{{SiteData.ToJsonObject(items)}}}""");
+                return;
+            }
+
+            if (read)
+            {
+                var item = await data.GetAsync(a.Id, key!) ?? throw new DropException(404, "The key does not exist.");
+                ctx.Response.Headers.ETag = item.ETag;
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                await ctx.Response.WriteAsync(item.Value);
+                return;
+            }
+
+            if (key is null || !(HttpMethods.IsPut(req.Method) || HttpMethods.IsDelete(req.Method)))
+            {
+                throw new DropException(405, "Use GET, PUT or DELETE with a key.");
+            }
+
+            RequireSameOrigin(ctx, slug);
+            if (!SiteData.CanWrite(user, a))
+            {
+                throw new DropException(403, "You can only read the data of this site.");
+            }
+
+            if (HttpMethods.IsDelete(req.Method))
+            {
+                if (!await data.DeleteAsync(a, key, user, req.Headers.IfMatch))
+                {
+                    throw new DropException(404, "The key does not exist.");
+                }
+
+                ctx.Response.StatusCode = 204;
+                return;
+            }
+
+            var value = await SiteData.ReadBodyAsync(req, ctx.RequestAborted);
+            var saved = await data.SetAsync(a, key, value, user, req.Headers.IfMatch, req.Headers.IfNoneMatch);
+            ctx.Response.Headers.ETag = saved.ETag;
+            await WriteJsonAsync(ctx, 200, new { key = saved.Key, rev = saved.Rev });
+        }
+        catch (DropException e)
+        {
+            await WriteJsonAsync(ctx, e.Status, new { error = t.Format(e.Template, e.Args) });
+        }
+    }
+
+    /// <summary>
+    /// The sites of drop are same-site (subdomains of one domain), thus the browser sends the cookie also
+    /// with a request from a different artifact. A change must come from the origin of the artifact itself.
+    /// API clients (curl) send no Fetch Metadata and no Origin.
+    /// </summary>
+    private void RequireSameOrigin(HttpContext ctx, string slug)
+    {
+        var site = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+        var origin = ctx.Request.Headers.Origin.ToString();
+        var own = urls.Root(slug).TrimEnd('/');
+        if ((site.Length > 0 && site != "same-origin") || (origin.Length > 0 && !origin.Equals(own, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new DropException(403, "Only the site itself can change its data.");
+        }
+    }
+
+    private static async Task WriteJsonAsync(HttpContext ctx, int status, object value)
+    {
+        ctx.Response.StatusCode = status;
+        await ctx.Response.WriteAsJsonAsync(value);
     }
 
     /// <summary>The user (API token or content cookie), or the share link from the content cookie.</summary>

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Data/Migrations/*.sql" />
+    <EmbeddedResource Include="Content/data.js" LogicalName="Drop.content.data.js" />
     <EmbeddedResource Include="Localization/*.json" />
     <EmbeddedResource Include="../../tools/drop" LogicalName="Drop.cli.drop" />
     <EmbeddedResource Include="Vendor/mermaid-*.min.js.gz" LogicalName="Drop.vendor.mermaid.js.gz" />

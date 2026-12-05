@@ -180,6 +180,51 @@ public static class McpTools
         return (object)new { revoked = link };
     });
 
+    [McpServerTool(Name = "data_get", ReadOnly = true), Description(
+        "Read the site data of an artifact: a key-value store (JSON values) that the scripts of a site use " +
+        "through /__drop/data.js (for example the saved settings of a generator). Without a key, get all keys and values.")]
+    public static Task<object> DataGet(IHttpContextAccessor http, Store store, SiteData data,
+        [Description("The artifact id.")] string id,
+        [Description("The key (optional).")] string? key = null) => Run(async () =>
+    {
+        var a = await DropApi.LoadViewableAsync(store, id, User(http));
+        if (key is not null)
+        {
+            var item = await data.GetAsync(a.Id, key) ?? throw new DropException(404, "The key does not exist.");
+            return (object)new { key, value = System.Text.Json.JsonDocument.Parse(item.Value).RootElement, updatedAt = Clock.Iso(item.UpdatedAt), updatedBy = item.UpdatedByName };
+        }
+
+        var (rev, items) = await data.ListAsync(a.Id);
+        return new
+        {
+            rev,
+            items = items.Select(i => new { key = i.Key, value = System.Text.Json.JsonDocument.Parse(i.Value).RootElement, updatedAt = Clock.Iso(i.UpdatedAt), updatedBy = i.UpdatedByName }),
+        };
+    });
+
+    [McpServerTool(Name = "data_set"), Description(
+        "Save a value in the site data of an artifact. The site sees the new value immediately. " +
+        "Keep the format that the site expects: read the value with data_get first.")]
+    public static Task<object> DataSet(IHttpContextAccessor http, Store store, SiteData data,
+        [Description("The artifact id.")] string id,
+        [Description("The key: letters, digits and . _ - : @ /")] string key,
+        [Description("The value as JSON text, for example {\"rows\":5} or \"text\".")] string value) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadViewableAsync(store, id, u);
+        return DropApi.DataItemDto(await data.SetAsync(a, key, value, u));
+    });
+
+    [McpServerTool(Name = "data_delete", Destructive = true), Description("Delete a key from the site data of an artifact.")]
+    public static Task<object> DataDelete(IHttpContextAccessor http, Store store, SiteData data,
+        [Description("The artifact id.")] string id,
+        [Description("The key.")] string key) => Run(async () =>
+    {
+        var u = User(http);
+        var a = await DropApi.LoadViewableAsync(store, id, u);
+        return await data.DeleteAsync(a, key, u) ? new { deleted = key } : throw new DropException(404, "The key does not exist.");
+    });
+
     private static CurrentUser User(IHttpContextAccessor http) =>
         CurrentUser.From(http.HttpContext?.User ?? new()) ?? throw new McpException("Not signed in.");
 

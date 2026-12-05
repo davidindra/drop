@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Drop.Pages;
 
-public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame frames, ShareLinks shares) : PageModel
+public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame frames, ShareLinks shares, SiteData data) : PageModel
 {
     /// <summary>The share links (only for a person who can manage the artifact).</summary>
     public IReadOnlyList<ShareLinkRow> Links { get; private set; } = [];
@@ -31,6 +31,9 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
     /// <summary>The tooltip of a tag badge: the description, or null if the tag has none.</summary>
     public string? TagTitle(string tag) => TagDescriptions.TryGetValue(tag, out var d) && d.Length > 0 ? d : null;
     public string? FileUrl { get; private set; }
+
+    /// <summary>The site data (see <see cref="SiteData"/>): only for a site, or if data exists.</summary>
+    public IReadOnlyList<DataItem> Data { get; private set; } = [];
     public ContentUrls Urls => urls;
 
     public async Task<IActionResult> OnGetAsync(string slug)
@@ -60,6 +63,7 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         {
             TagDescriptions = (await store.ListTagsAsync(me.Id)).ToDictionary(t => t.Name, t => t.Description, StringComparer.OrdinalIgnoreCase);
         }
+        Data = (await data.ListAsync(a.Id)).Items;
         Frame = a.Kind == Kind.Site && a.IsLive(Clock.Now()) && a.CurrentVersionId is not null ? await frames.BuildAsync(a, me, null) : null;
         return Page();
     }
@@ -108,6 +112,21 @@ public sealed class ArtifactModel(Store store, ContentUrls urls, ContentFrame fr
         var a = await DropApi.LoadManageableAsync(store, slug, me);
         await DropApi.ApplyPatchAsync(store, me, a, new PatchArtifactRequest(null, null, null, null, null, Tags: [tags ?? ""]));
         return Redirect(returnTo == $"/v/{slug}" ? returnTo : $"/a/{slug}");
+    }
+
+    /// <summary>All site data as a JSON file (key → value).</summary>
+    public async Task<IActionResult> OnGetDataAsync(string slug)
+    {
+        var a = await DropApi.LoadViewableAsync(store, slug, CurrentUser.Require(HttpContext));
+        var json = SiteData.ToJsonObject((await data.ListAsync(a.Id)).Items);
+        return File(System.Text.Encoding.UTF8.GetBytes(json), "application/json", $"{a.Slug}-data.json");
+    }
+
+    public async Task<IActionResult> OnPostClearDataAsync(string slug)
+    {
+        var me = CurrentUser.Require(HttpContext);
+        await data.ClearAsync(await DropApi.LoadManageableAsync(store, slug, me), me);
+        return Redirect($"/a/{slug}#data");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(string slug)

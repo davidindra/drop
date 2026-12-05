@@ -52,6 +52,7 @@ public static class DropApp
         services.AddHostedService(sp => sp.GetRequiredService<ScheduledBackup>());
         services.AddSingleton<ContentHandler>();
         services.AddSingleton<SearchIndex>();
+        services.AddSingleton<SiteData>();
         services.AddHostedService(sp => sp.GetRequiredService<SearchIndex>());
         services.AddDropOpenApi();
 

@@ -141,6 +141,50 @@ public static class DropApi
             return Results.Json(Dto(a, urls, ctx), statusCode: 201);
         });
 
+        // Site data (see SiteData): the same rules as on the content domain of the site.
+        api.MapGet("/artifacts/{slug}/data", async (HttpContext ctx, string slug, Store store, SiteData data) =>
+        {
+            var a = await LoadViewableAsync(store, slug, CurrentUser.Require(ctx));
+            var (rev, items) = await data.ListAsync(a.Id);
+            ctx.Response.ContentType = "application/json; charset=utf-8";
+            var meta = System.Text.Json.JsonSerializer.Serialize(items.Select(DataItemDto), JsonOptions);
+            await ctx.Response.WriteAsync($$"""{"rev":{{rev}},"data":{{SiteData.ToJsonObject(items)}},"items":{{meta}}}""");
+        });
+
+        api.MapGet("/artifacts/{slug}/data/{**key}", async (HttpContext ctx, string slug, string key, Store store, SiteData data) =>
+        {
+            var a = await LoadViewableAsync(store, slug, CurrentUser.Require(ctx));
+            var item = await data.GetAsync(a.Id, key) ?? throw new DropException(404, "The key does not exist.");
+            ctx.Response.Headers.ETag = item.ETag;
+            return Results.Text(item.Value, "application/json; charset=utf-8");
+        });
+
+        api.MapPut("/artifacts/{slug}/data/{**key}", async (HttpContext ctx, string slug, string key, Store store, SiteData data) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadViewableAsync(store, slug, u);
+            var value = await SiteData.ReadBodyAsync(ctx.Request, ctx.RequestAborted);
+            var saved = await data.SetAsync(a, key, value, u, ctx.Request.Headers.IfMatch, ctx.Request.Headers.IfNoneMatch);
+            ctx.Response.Headers.ETag = saved.ETag;
+            return Results.Json(DataItemDto(saved));
+        });
+
+        api.MapDelete("/artifacts/{slug}/data/{**key}", async (HttpContext ctx, string slug, string key, Store store, SiteData data) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadViewableAsync(store, slug, u);
+            return await data.DeleteAsync(a, key, u, ctx.Request.Headers.IfMatch)
+                ? Results.NoContent()
+                : throw new DropException(404, "The key does not exist.");
+        });
+
+        api.MapDelete("/artifacts/{slug}/data", async (HttpContext ctx, string slug, Store store, SiteData data) =>
+        {
+            var u = CurrentUser.Require(ctx);
+            var a = await LoadManageableAsync(store, slug, u);
+            return Results.Json(new { deleted = await data.ClearAsync(a, u) });
+        });
+
         api.MapGet("/tags", async (HttpContext ctx, Store store) =>
         {
             var u = CurrentUser.Require(ctx);
@@ -291,6 +335,20 @@ public static class DropApi
         var a = await store.GetArtifactBySlugAsync(slug);
         return a is null || !a.IsLive(Clock.Now()) ? throw new DropException(404, "The artifact does not exist.") : a;
     }
+
+    public static async Task<ArtifactRow> LoadViewableAsync(Store store, string slug, CurrentUser u)
+    {
+        var a = await LoadAsync(store, slug);
+        return Access.CanView(u, a) ? a : throw new DropException(404, "The artifact does not exist.");
+    }
+
+    public static object DataItemDto(DataItem i) => new
+    {
+        key = i.Key, size = System.Text.Encoding.UTF8.GetByteCount(i.Value), rev = i.Rev,
+        updatedAt = Clock.Iso(i.UpdatedAt), updatedBy = i.UpdatedByName,
+    };
+
+    private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     public static async Task<ArtifactRow> LoadManageableAsync(Store store, string slug, CurrentUser u)
     {

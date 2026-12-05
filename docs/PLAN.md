@@ -250,6 +250,11 @@ docs/                PLAN.md, screenshots/
 - ✅ Activity log for admins (`/admin/audit`, filters by the action group and the user).
 - ✅ Link previews (Open Graph) for public artifacts and share links; preview robots do not use a
   share link.
+- ✅ Site data (2026-12-05): a key-value store for each site (`/__drop/data.js`), shared by all
+  users of the site. Read: everybody who can open the site. Change: signed-in users with access, and
+  everybody for a public site; a share link of a private site only reads. Also in the REST API,
+  MCP and `drop data`; the artifact page shows the data (download, delete); the activity log
+  records the changes.
 
 ### Possible future work (not necessary now, decided 2026-12-01)
 - Sharing with specified users or Authentik groups (today only: only me, signed-in users, public).
