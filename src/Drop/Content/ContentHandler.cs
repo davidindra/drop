@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
 using Drop.Auth;
 using Drop.Config;
 using Drop.Data;
@@ -161,6 +162,17 @@ public sealed class ContentHandler(
         var download = ctx.Request.Query.ContainsKey("download");
         if (!download && IsTopLevelNavigation(ctx.Request))
         {
+            // An image link with target="_blank" opens a new tab without history. In the viewer, the
+            // image is in the iframe and the user cannot go back. Show the image itself in the main
+            // window: the browser fits it to the window, and the user closes the tab to go back.
+            var file = m.Rest.TrimStart('/');
+            if (file.Length > 0 && !m.Rest.StartsWith(VersionPrefix, StringComparison.Ordinal)
+                && FileKinds.Of(ContentTypes.For(file), file) == FileCategory.Image)
+            {
+                ctx.Response.Redirect($"{urls.AppOrigin()}/v/{m.Slug}/f/{ContentUrls.EscapePath(file)}");
+                return;
+            }
+
             var inner = m.Rest + ctx.Request.QueryString;
             ctx.Response.Redirect(urls.Viewer(m.Slug, inner == "/" ? null : inner));
             return;
@@ -339,7 +351,7 @@ public sealed class ContentHandler(
             ctx.Response.Headers.Vary = "Sec-Fetch-Dest";
             if (ctx.Request.Headers["Sec-Fetch-Dest"] == "iframe" && !ctx.Request.Query.ContainsKey("download"))
             {
-                await WriteImagePageAsync(ctx, file);
+                await WriteImagePageAsync(ctx, file, root);
                 return;
             }
         }
@@ -352,7 +364,7 @@ public sealed class ContentHandler(
     /// screen only in the main window: in an iframe, it shows the image at full size, thus the user sees
     /// only a part of it. This page fits the image to the width. A tap shows the full size and back.
     /// </summary>
-    private async Task WriteImagePageAsync(HttpContext ctx, FileRow file)
+    private async Task WriteImagePageAsync(HttpContext ctx, FileRow file, string root)
     {
         var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         var csp = $"default-src 'none'; img-src 'self'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'";
@@ -362,19 +374,22 @@ public sealed class ContentHandler(
         var name = WebUtility.HtmlEncode(Path.GetFileName(file.Path));
         var src = WebUtility.HtmlEncode(Uri.EscapeDataString(Path.GetFileName(file.Path)));
         var back = WebUtility.HtmlEncode(t["Back"]);
+        root = JavaScriptEncoder.Default.Encode(root);
         await ctx.Response.WriteAsync($$"""
             <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
             <title>{{name}}</title><style nonce="{{nonce}}">
             html,body{margin:0;background:#0e1116}
             body{display:flex;align-items:center;justify-content:center;min-height:100vh}
-            img{display:block;max-width:100%;height:auto;cursor:zoom-in}
-            body.full{display:block}body.full img{max-width:none;cursor:zoom-out}
+            img{display:block;max-width:100%;max-height:100vh;width:auto;height:auto;cursor:zoom-in}
+            body.full{display:block}body.full img{max-width:none;max-height:none;cursor:zoom-out}
             button{position:fixed;left:12px;top:12px;z-index:1;font:600 15px/1 system-ui,sans-serif;color:#fff;background:rgb(0 0 0 / .6);border:1px solid rgb(255 255 255 / .3);border-radius:999px;padding:10px 16px;cursor:pointer}
             </style></head><body><button type="button">← {{back}}</button><img src="{{src}}" alt="{{name}}"><script nonce="{{nonce}}">
             const img = document.querySelector("img");
             // The image page replaced the site page in the iframe: go back to it.
-            document.querySelector("button").addEventListener("click", () => history.back());
-            addEventListener("keydown", (e) => { if (e.key === "Escape") history.back(); });
+            // Without history (a new tab), go to the start page of the site.
+            const back = () => history.length > 1 ? history.back() : location.assign("{{root}}");
+            document.querySelector("button").addEventListener("click", back);
+            addEventListener("keydown", (e) => { if (e.key === "Escape") back(); });
             img.addEventListener("click", (e) => {
               // Keep the point under the finger in view when the image changes its size.
               const r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;

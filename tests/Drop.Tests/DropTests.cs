@@ -240,10 +240,10 @@ public sealed class DropTests
         var top = await c.SendAsync(Nav(content, "document"));
         Assert.Equal(HttpStatusCode.Redirect, top.StatusCode);
         Assert.Equal($"{TestApp.AppUrl}/v/{slug}", top.Headers.Location!.OriginalString);
-        var deep = await c.SendAsync(Nav(content + "img/dot.svg?x=1", "document"));
-        Assert.Equal($"{TestApp.AppUrl}/v/{slug}?p=%2Fimg%2Fdot.svg%3Fx%3D1", deep.Headers.Location!.OriginalString);
+        var deep = await c.SendAsync(Nav(content + "style.css?x=1", "document"));
+        Assert.Equal($"{TestApp.AppUrl}/v/{slug}?p=%2Fstyle.css%3Fx%3D1", deep.Headers.Location!.OriginalString);
         var deepView = await (await c.GetAsync(deep.Headers.Location)).Content.ReadAsStringAsync();
-        Assert.Contains($"src=\"{content}img/dot.svg?x=1\"", deepView);
+        Assert.Contains($"src=\"{content}style.css?x=1\"", deepView);
 
         // no change in the iframe, for subresources and for curl
         var inFrame = await c.SendAsync(Nav(content, "iframe"));
@@ -586,6 +586,15 @@ public sealed class DropTests
         Assert.Contains("<img src=\"a%20b.png\"", html);
         Assert.Contains("max-width:100%", html);
         Assert.Contains("history.back()", html); // a way back to the site page
+        Assert.Contains("max-height:100vh", html); // a tall image fits on a wide screen
+
+        // a link with target="_blank" (a new tab) shows the image itself on the application origin, without the viewer
+        var tab = new HttpRequestMessage(HttpMethod.Get, url);
+        tab.Headers.Add("Sec-Fetch-Dest", "document");
+        tab.Headers.Add("Sec-Fetch-Mode", "navigate");
+        var redirect = await c.SendAsync(tab);
+        Assert.Equal(HttpStatusCode.Redirect, redirect.StatusCode);
+        Assert.EndsWith($"/v/{a.GetProperty("id").GetString()}/f/shots/a%20b.png", redirect.Headers.Location!.OriginalString);
 
         // the image itself, the main window and a download get the file
         foreach (var r in new[] { await Get("image"), await Get("document"), await Get("iframe", "?download") })
