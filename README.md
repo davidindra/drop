@@ -1,7 +1,53 @@
+<div align="center">
+
 # drop
 
-drop is a simple self-hosted service to share files and HTML sites. It is similar to
-[filebin.net](https://filebin.net) and to Claude Artifacts:
+**Share files and complete HTML sites with one link. Self-hosted, in one small container.**
+
+Put a report, a dashboard, a prototype or a folder of photos online in seconds,
+from the browser, the command line or your AI agent.
+
+[Quick start](#quick-start) · [Features](#features) · [API](#api) · [MCP](#mcp) · [The `drop` command](#the-drop-command)
+
+</div>
+
+![drop shows a sales dashboard in the browser and a live team poll on a phone](docs/screenshots/hero.png)
+
+## Why drop
+
+- **A full site, not only a file.** Drop a folder with `index.html`. The CSS, the scripts, the images and the relative links work as on a normal web server.
+- **Made for agents.** A CLI, a REST API and an MCP server let Claude Code and other agents publish their results and get a link back.
+- **Safe for unknown HTML.** Each artifact runs on its own subdomain. A site cannot read your session or the other artifacts.
+- **Private by default.** Select only me, signed-in users or public. Send a share link with a password and an expiry to persons without an account.
+- **One link that stays.** Upload a new version and the link does not change. Older versions stay available.
+- **Small to operate.** One container, SQLite and files on disk. Sign-in with OpenID Connect, or one local user.
+
+## Quick start
+
+```bash
+docker run -d --name drop -p 8080:8080 -v drop-data:/data \
+  -e DROP_APP_URL=http://localhost:8080 \
+  -e DROP_USER=admin -e DROP_PASSWORD=change-this-password \
+  ghcr.io/davidindra/drop:edge
+```
+
+Open <http://localhost:8080>, sign in and drag a folder to the page. For a server with a domain,
+SSO and a separate content domain, see [Deployment](#deployment) and [Configuration](#configuration).
+
+![Upload, publish and share from the terminal](docs/screenshots/terminal.png)
+
+## A short tour
+
+| | |
+|---|---|
+| ![All artifacts with tags, visibility and search](docs/screenshots/overview.png) | ![The same page in dark mode](docs/screenshots/overview-dark.png) |
+| **Your artifacts.** Sites and files with tags, visibility and full-text search. | **Dark mode.** The interface follows the system setting. |
+| ![A photo gallery of a files artifact](docs/screenshots/gallery.png) | ![A Markdown file with a Mermaid diagram and a table](docs/screenshots/markdown.png) |
+| **Files get a preview.** Images in a gallery with a lightbox, video and audio players. | **Documents too.** Markdown with Mermaid diagrams, source code, CSV tables, JSON and Jupyter notebooks. |
+| ![Share links with a name, a password and an expiry](docs/screenshots/share-links.png) | ![The site data of a poll site on the artifact page](docs/screenshots/site-data.png) |
+| **Share links.** A link for one person or group, with a password and an expiry. Revoke it at any time. | **Site data.** A site can keep shared data at drop, for example the votes of a poll. |
+
+## Features
 
 - Upload a file, a folder, a zip/tar.gz or a full HTML site (web user interface or API) and get a link.
 - A site with its assets (CSS, JS, images, relative paths) runs as a normal site.
@@ -17,15 +63,7 @@ drop is a simple self-hosted service to share files and HTML sites. It is simila
   The viewer tells about a new version, or loads it automatically (with `drop watch`, a site changes in the browser while you edit it).
 - A "files" artifact shows a gallery with a lightbox, players for video and audio, and previews: Markdown (also with Mermaid diagrams), source code with highlighting, CSV and TSV as a table, JSON with indentation, and Jupyter notebooks.
 - An admin page with the users, the disk usage, the maintenance and an activity log (sign-ins, uploads, changes, share links, API tokens).
-- One container, SQLite and files on disk. The user interface is in English and Czech.
-
-![Overview of the artifacts](docs/screenshots/overview.png)
-
-| Upload | Artifact viewer |
-|---|---|
-| ![Upload: a preview of the upload and the visibility selection](docs/screenshots/upload.png) | ![Viewer: the bar and the content in an iframe](docs/screenshots/viewer.png) |
-| **Detail and settings** | **Dark mode** |
-| ![Artifact detail: link, preview, settings below the cogwheel](docs/screenshots/detail.png) | ![Overview in dark mode](docs/screenshots/overview-dark.png) |
+- The user interface is in English and Czech.
 
 The scope and the status are in [`docs/PLAN.md`](docs/PLAN.md).
 
